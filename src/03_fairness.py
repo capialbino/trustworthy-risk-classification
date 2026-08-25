@@ -122,7 +122,7 @@ class DisparateImpactRemover:
 
 
 def plot_dir_repair(X_before: pd.DataFrame, X_after: pd.DataFrame, protected: pd.Series,
-                     feature: str = "priors_count") -> None:
+                     model: str, feature: str = "priors_count") -> None:
     """Before/after histograms of one feature's distribution, split by race,
     to directly verify DIR's core claim: full repair should make the two
     groups' distributions for this feature nearly identical, while leaving
@@ -151,7 +151,7 @@ def plot_dir_repair(X_before: pd.DataFrame, X_after: pd.DataFrame, protected: pd
 
     out_dir = RESULTS_DIR / "figures"
     out_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_dir / f"dir_repair_{feature}.png", dpi=150, bbox_inches="tight")
+    fig.savefig(out_dir / f"dir_repair_{feature}_{model}.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -173,7 +173,7 @@ def main():
     preprocessed = get_model(args.model)
     preprocessed.fit(X_train_repaired, y_train)
     preprocessing_metrics = compute_all_metrics(preprocessed, X_test_repaired, y_test, prot_test)
-    plot_dir_repair(X_train, X_train_repaired, prot_train, feature="priors_count")
+    plot_dir_repair(X_train, X_train_repaired, prot_train, args.model, feature="priors_count")
 
     # In-processing: Fairlearn's reductions approach.
     inprocessed = ExponentiatedGradient(estimator=get_model(args.model), constraints=EqualizedOdds())

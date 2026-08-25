@@ -1,13 +1,17 @@
 """Stage 9: render every stage's results as a small set of comparison charts,
-plus a single static HTML page tying them together.
+plus a single static HTML page tying them together -- for every model that
+has results, not just one, so logreg and rf sit side by side for direct
+comparison (e.g. the fairness-vs-robustness relationship flips sign
+between the two models -- easy to miss with two separate reports).
 
 Usage:
-    python 09_visualize_results.py [--model logreg]
+    python 09_visualize_results.py [--models logreg rf]
 
-Reads whatever JSON is already in results/<stage>/ (stages that haven't
-been run yet are skipped, with a note in the HTML page) and writes PNGs to
-results/figures/ plus results/figures/summary.html. Open that file in a
-browser for an at-a-glance view of all four pillars together.
+Reads whatever JSON is already in results/<stage>/ per model (a model with
+no results at all is skipped entirely; a model with partial results shows
+"Not run yet" for the missing pieces) and writes PNGs to results/figures/
+plus one combined results/figures/summary.html. Open that file in a
+browser for an at-a-glance view of every pillar, for every model.
 """
 
 from __future__ import annotations
@@ -85,7 +89,7 @@ FAIRNESS_CONDITIONS = [
 ]
 
 
-def fig_fairness_comparison(data) -> str | None:
+def fig_fairness_comparison(data, model: str) -> str | None:
     if data is None:
         return None
     metrics = [
@@ -113,10 +117,10 @@ def fig_fairness_comparison(data) -> str | None:
               bbox_to_anchor=(0.5, 1.18), ncol=4)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    return savefig(fig, "fairness_metrics.png")
+    return savefig(fig, f"fairness_metrics_{model}.png")
 
 
-def fig_fairness_accuracy(data) -> str | None:
+def fig_fairness_accuracy(data, model: str) -> str | None:
     if data is None:
         return None
     fig, ax = plt.subplots(figsize=(6.5, 4.5))
@@ -137,12 +141,13 @@ def fig_fairness_accuracy(data) -> str | None:
     ax.set_axisbelow(True)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    return savefig(fig, "fairness_accuracy.png")
+    return savefig(fig, f"fairness_accuracy_{model}.png")
 
 
-def fig_robustness_curves(data) -> tuple[str, str] | None:
+def fig_robustness_curves(data, model: str) -> tuple[str, str] | None:
     if data is None:
         return None
+    attack_name = data.get("attack", "FGSM")
     eps = [0.0] + data["epsilons"]
     base_acc = [data["baseline"]["clean"]["overall_accuracy"]] + \
         [r["overall_accuracy"] for r in data["baseline"]["under_attack"]]
@@ -152,7 +157,7 @@ def fig_robustness_curves(data) -> tuple[str, str] | None:
     fig, ax = plt.subplots(figsize=(5.5, 4))
     ax.plot(eps, base_acc, marker="o", color=BLUE, linewidth=2, label="Baseline")
     ax.plot(eps, mit_acc, marker="o", color=ORANGE, linewidth=2, label="Mitigated")
-    ax.set_xlabel("FGSM perturbation budget (epsilon)")
+    ax.set_xlabel(f"{attack_name} perturbation budget (epsilon)")
     ax.set_ylabel("Accuracy")
     ax.set_title("Robustness: accuracy under adversarial perturbation")
     ax.grid(linewidth=0.6)
@@ -160,7 +165,7 @@ def fig_robustness_curves(data) -> tuple[str, str] | None:
     ax.legend(frameon=False)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    acc_name = savefig(fig, "robustness_accuracy.png")
+    acc_name = savefig(fig, f"robustness_accuracy_{model}.png")
 
     base_eq = [data["baseline"]["clean"]["equalized_odds_difference"]] + \
         [r["equalized_odds_difference"] for r in data["baseline"]["under_attack"]]
@@ -170,7 +175,7 @@ def fig_robustness_curves(data) -> tuple[str, str] | None:
     fig, ax = plt.subplots(figsize=(5.5, 4))
     ax.plot(eps, base_eq, marker="o", color=BLUE, linewidth=2, label="Baseline")
     ax.plot(eps, mit_eq, marker="o", color=ORANGE, linewidth=2, label="Mitigated")
-    ax.set_xlabel("FGSM perturbation budget (epsilon)")
+    ax.set_xlabel(f"{attack_name} perturbation budget (epsilon)")
     ax.set_ylabel("Equalized-odds difference")
     ax.set_title("Robustness: fairness under adversarial perturbation")
     ax.grid(linewidth=0.6)
@@ -178,18 +183,19 @@ def fig_robustness_curves(data) -> tuple[str, str] | None:
     ax.legend(frameon=False)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    eq_name = savefig(fig, "robustness_fairness.png")
+    eq_name = savefig(fig, f"robustness_fairness_{model}.png")
     return acc_name, eq_name
 
 
-def fig_privacy_curves(data, baseline_accuracy: float | None) -> tuple[str, str] | None:
+def fig_privacy_curves(data, baseline_accuracy: float | None, model: str) -> tuple[str, str] | None:
     if data is None:
         return None
     eps = [r["epsilon"] for r in data["runs"]]
     acc = [r["overall_accuracy"] for r in data["runs"]]
 
+    dp_label = f"DP {'RandomForest' if model == 'rf' else 'LogisticRegression'}"
     fig, ax = plt.subplots(figsize=(5.5, 4))
-    ax.plot(eps, acc, marker="o", color=AQUA, linewidth=2, label="DP LogisticRegression")
+    ax.plot(eps, acc, marker="o", color=AQUA, linewidth=2, label=dp_label)
     if baseline_accuracy is not None:
         ax.axhline(baseline_accuracy, color=BLUE, linestyle="--", linewidth=1.5,
                     label="Non-private baseline")
@@ -202,7 +208,7 @@ def fig_privacy_curves(data, baseline_accuracy: float | None) -> tuple[str, str]
     ax.legend(frameon=False)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    utility_name = savefig(fig, "privacy_utility.png")
+    utility_name = savefig(fig, f"privacy_utility_{model}.png")
 
     group_names = list(data["runs"][0]["by_group"]["accuracy"].keys())
     fig, ax = plt.subplots(figsize=(5.5, 4))
@@ -219,11 +225,11 @@ def fig_privacy_curves(data, baseline_accuracy: float | None) -> tuple[str, str]
     ax.legend(frameon=False)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    subgroup_name = savefig(fig, "privacy_subgroup.png")
+    subgroup_name = savefig(fig, f"privacy_subgroup_{model}.png")
     return utility_name, subgroup_name
 
 
-def fig_explanations_comparison(shap_data, arg_data, n=3) -> str | None:
+def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | None:
     if shap_data is None or arg_data is None:
         return None
     n = min(n, len(shap_data["examples"]), len(arg_data["examples"]))
@@ -270,7 +276,7 @@ def fig_explanations_comparison(shap_data, arg_data, n=3) -> str | None:
     fig.suptitle("SHAP vs. Dung grounded-semantics explanations, same predictions "
                   "(red = pushes toward HIGH_RISK, blue = toward LOW_RISK)", fontsize=10, y=1.0)
     fig.tight_layout()
-    return savefig(fig, "explanations_comparison.png")
+    return savefig(fig, f"explanations_comparison_{model}.png")
 
 
 METRIC_TABLE_COLS = [
@@ -292,28 +298,58 @@ def metrics_table_html(rows: list[tuple[str, dict]]) -> str:
     return f"<table class='metrics'>{header}{body}</table>"
 
 
-def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_data) -> str:
-    def img(name, alt):
-        if name is None:
-            return "<p class='missing'>Not run yet.</p>"
-        return f"<img src='{name}' alt='{alt}'>"
+def img(name, alt):
+    if name is None:
+        return "<p class='missing'>Not run yet.</p>"
+    return f"<img src='{name}' alt='{alt}'>"
 
-    headline = ""
-    if fairness_data and robustness_data:
-        b_eq = fairness_data["baseline"]["equalized_odds_difference"]
-        m_eq = fairness_data["mitigated"]["equalized_odds_difference"]
-        b_acc_drop = (robustness_data["baseline"]["clean"]["overall_accuracy"]
-                      - robustness_data["baseline"]["under_attack"][-1]["overall_accuracy"])
-        m_acc_drop = (robustness_data["mitigated"]["clean"]["overall_accuracy"]
-                      - robustness_data["mitigated"]["under_attack"][-1]["overall_accuracy"])
-        headline = (
-            f"<p class='headline'>Mitigating fairness (equalized-odds difference "
-            f"{b_eq:.3f} &rarr; {m_eq:.3f}) came with a robustness cost: under the "
-            f"strongest adversarial perturbation tested, accuracy dropped "
-            f"{b_acc_drop:.3f} for the baseline vs. {m_acc_drop:.3f} for the "
-            f"mitigated model.</p>"
-        )
 
+def model_headline(model: str, fairness_data, robustness_data) -> str:
+    if not (fairness_data and robustness_data):
+        return ""
+    b_eq = fairness_data["baseline"]["equalized_odds_difference"]
+    m_eq = fairness_data["mitigated"]["equalized_odds_difference"]
+    b_acc_drop = (robustness_data["baseline"]["clean"]["overall_accuracy"]
+                  - robustness_data["baseline"]["under_attack"][-1]["overall_accuracy"])
+    m_acc_drop = (robustness_data["mitigated"]["clean"]["overall_accuracy"]
+                  - robustness_data["mitigated"]["under_attack"][-1]["overall_accuracy"])
+    cost_or_benefit = "came with a robustness cost" if m_acc_drop > b_acc_drop else "*improved* robustness"
+    return (
+        f"<p class='headline'><strong>{model}:</strong> mitigating fairness (equalized-odds "
+        f"difference {b_eq:.3f} &rarr; {m_eq:.3f}) {cost_or_benefit}: under the strongest "
+        f"adversarial perturbation tested, accuracy dropped {b_acc_drop:.3f} for the baseline "
+        f"vs. {m_acc_drop:.3f} for the mitigated model.</p>"
+    )
+
+
+def cross_model_headline(model_data: dict) -> str:
+    """Compares the fairness-vs-robustness relationship across models, when
+    both have robustness data -- this is the single most report-worthy
+    number the whole pipeline produces: whether mitigating fairness costs
+    or buys robustness is NOT a fixed fact, it flips depending on model type.
+    """
+    have = {m: d for m, d in model_data.items() if d["fairness"] and d["robustness"]}
+    if len(have) < 2:
+        return ""
+    drops = {}
+    for m, d in have.items():
+        b = d["robustness"]["baseline"]
+        mit = d["robustness"]["mitigated"]
+        b_drop = b["clean"]["overall_accuracy"] - b["under_attack"][-1]["overall_accuracy"]
+        m_drop = mit["clean"]["overall_accuracy"] - mit["under_attack"][-1]["overall_accuracy"]
+        drops[m] = (b_drop, m_drop)
+    lines = "; ".join(
+        f"<strong>{m}</strong>: baseline drop {b:.3f}, mitigated drop {mit:.3f} "
+        f"({'mitigation is more fragile' if mit > b else 'mitigation is more robust'})"
+        for m, (b, mit) in drops.items()
+    )
+    return (
+        f"<p class='headline'>Cross-model finding: does fairness mitigation cost or buy "
+        f"robustness? It depends on the model. {lines}.</p>"
+    )
+
+
+def render_model_section(model: str, figs: dict, fairness_data, robustness_data, privacy_data) -> str:
     fairness_table = ""
     if fairness_data:
         fairness_table = metrics_table_html([
@@ -323,12 +359,17 @@ def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_
     robustness_table = ""
     if robustness_data:
         eps = robustness_data["epsilons"][-1]
+        attack = robustness_data.get("attack", "attack")
+        note = ""
+        if robustness_data.get("test_subsample_size"):
+            note = (f" <span class='caption'>({attack}, {robustness_data['test_subsample_size']}"
+                     f"-row subsample -- not the full test set, see 06_robustness.py)</span>")
         robustness_table = metrics_table_html([
             ("Baseline, clean", robustness_data["baseline"]["clean"]),
-            (f"Baseline, FGSM eps={eps}", robustness_data["baseline"]["under_attack"][-1]),
+            (f"Baseline, {attack} eps={eps}", robustness_data["baseline"]["under_attack"][-1]),
             ("Mitigated, clean", robustness_data["mitigated"]["clean"]),
-            (f"Mitigated, FGSM eps={eps}", robustness_data["mitigated"]["under_attack"][-1]),
-        ])
+            (f"Mitigated, {attack} eps={eps}", robustness_data["mitigated"]["under_attack"][-1]),
+        ]) + note
 
     privacy_table = ""
     if privacy_data:
@@ -336,81 +377,89 @@ def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_
             (f"epsilon={r['epsilon']}", r) for r in privacy_data["runs"]
         ])
 
+    return f"""
+<h2 id="{model}">{model}</h2>
+{model_headline(model, fairness_data, robustness_data)}
+
+<h3>Fairness</h3>
+<div class="row">
+  <div>{img(figs.get('fairness_metrics'), 'Fairness metrics: baseline vs mitigated')}</div>
+  <div>{img(figs.get('fairness_accuracy'), 'Accuracy: baseline vs mitigated')}</div>
+</div>
+{fairness_table or "<p class='missing'>Not run yet.</p>"}
+<p class="caption">Pre-processing (DIR) -- does the repair actually work?</p>
+{img(figs.get('dir_repair'), "priors_count distribution by race, before/after DIR repair")}
+
+<h3>Explainability -- SHAP vs. Dung argumentation</h3>
+{img(figs.get('explanations_comparison'), 'SHAP vs argumentation explanations')}
+
+<h3>Robustness</h3>
+<div class="row">
+  <div>{img(figs.get('robustness_accuracy'), 'Accuracy under adversarial perturbation')}</div>
+  <div>{img(figs.get('robustness_fairness'), 'Fairness under adversarial perturbation')}</div>
+</div>
+{robustness_table or "<p class='missing'>Not run yet.</p>"}
+
+<h3>Privacy</h3>
+<div class="row">
+  <div>{img(figs.get('privacy_utility'), 'Privacy-utility trade-off')}</div>
+  <div>{img(figs.get('privacy_subgroup'), 'Per-group accuracy across privacy budgets')}</div>
+</div>
+{privacy_table or "<p class='missing'>Not run yet.</p>"}
+
+<h3>ALTAI audit</h3>
+<p class="caption">See results/audit/{model}_altai_summary.md for the full qualitative writeup.</p>
+"""
+
+
+def render_html(model_data: dict) -> str:
+    sections = "".join(
+        render_model_section(m, d["figs"], d["fairness"], d["robustness"], d["privacy"])
+        for m, d in model_data.items()
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Trustworthy risk classification -- results ({model})</title>
+<title>Trustworthy risk classification -- results</title>
 <style>
   body {{ font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f9f9f7;
          color: {INK}; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }}
   h1 {{ font-size: 1.5rem; }}
-  h2 {{ font-size: 1.15rem; border-bottom: 1px solid {GRID}; padding-bottom: .3rem; margin-top: 2.5rem; }}
-  h3 {{ font-size: .95rem; color: {SECONDARY_INK}; margin-top: 1.5rem; }}
+  h2 {{ font-size: 1.4rem; border-bottom: 2px solid {AXIS}; padding-bottom: .4rem; margin-top: 3.5rem;
+        text-transform: uppercase; letter-spacing: .04em; }}
+  h3 {{ font-size: 1.05rem; color: {INK}; border-bottom: 1px solid {GRID}; padding-bottom: .3rem;
+        margin-top: 2rem; }}
   .headline {{ background: {SURFACE}; border: 1px solid {AXIS}; border-radius: 8px;
-               padding: 1rem 1.2rem; font-size: 1rem; }}
-  .caption {{ color: {SECONDARY_INK}; font-size: .9rem; }}
+               padding: 1rem 1.2rem; font-size: .95rem; }}
+  .caption {{ color: {SECONDARY_INK}; font-size: .85rem; }}
   .missing {{ color: {MUTED}; font-style: italic; }}
   img {{ max-width: 100%; border: 1px solid {GRID}; border-radius: 6px; margin: .5rem 0; }}
   .row {{ display: flex; gap: 1rem; flex-wrap: wrap; }}
   .row > div {{ flex: 1 1 300px; }}
-  table.metrics {{ border-collapse: collapse; width: 100%; font-size: .88rem; margin: .5rem 0 1.5rem; }}
+  table.metrics {{ border-collapse: collapse; width: 100%; font-size: .85rem; margin: .5rem 0 1.5rem; }}
   table.metrics th, table.metrics td {{ text-align: right; padding: .4rem .6rem;
                                           border-bottom: 1px solid {GRID}; }}
   table.metrics th:first-child, table.metrics td:first-child {{ text-align: left; }}
   table.metrics th {{ color: {SECONDARY_INK}; font-weight: 600; }}
   table.metrics tr:hover {{ background: {SURFACE}; }}
+  nav {{ position: sticky; top: 0; background: #f9f9f7; padding: .5rem 0; font-size: .9rem; }}
+  nav a {{ margin-right: 1rem; color: {BLUE}; text-decoration: none; }}
 </style>
 </head>
 <body>
-<h1>Trustworthy risk classification -- results summary ({model})</h1>
-<p class="caption">Generated by src/09_visualize_results.py from results/*.json. Re-run any
-stage and re-run this script to refresh.</p>
-{headline}
-
-<h2>1-2. Baseline &amp; fairness</h2>
-<div class="row">
-  <div>{img(figs.get('fairness_metrics'), 'Fairness metrics: baseline vs mitigated')}</div>
-  <div>{img(figs.get('fairness_accuracy'), 'Accuracy: baseline vs mitigated')}</div>
-</div>
-<h3>Classification metrics</h3>
-{fairness_table or "<p class='missing'>Not run yet.</p>"}
-<h3>Pre-processing (DIR): does the repair actually work?</h3>
-{img(figs.get('dir_repair'), "priors_count distribution by race, before/after DIR repair")}
-
-<h2>4. Explainability -- SHAP vs. Dung argumentation</h2>
-{img(figs.get('explanations_comparison'), 'SHAP vs argumentation explanations')}
-
-<h2>5. Robustness</h2>
-<div class="row">
-  <div>{img(figs.get('robustness_accuracy'), 'Accuracy under adversarial perturbation')}</div>
-  <div>{img(figs.get('robustness_fairness'), 'Fairness under adversarial perturbation')}</div>
-</div>
-<h3>Classification metrics, clean vs. strongest perturbation tested</h3>
-{robustness_table or "<p class='missing'>Not run yet.</p>"}
-
-<h2>6. Privacy</h2>
-<div class="row">
-  <div>{img(figs.get('privacy_utility'), 'Privacy-utility trade-off')}</div>
-  <div>{img(figs.get('privacy_subgroup'), 'Per-group accuracy across privacy budgets')}</div>
-</div>
-<h3>Classification metrics per privacy budget</h3>
-{privacy_table or "<p class='missing'>Not run yet.</p>"}
-
-<h2>7. ALTAI audit</h2>
-<p class="caption">See results/audit/{model}_altai_summary.md for the full qualitative writeup.</p>
-
+<h1>Trustworthy risk classification -- results summary</h1>
+<p class="caption">Generated by src/09_visualize_results.py from results/*.json for every model
+with results available. Re-run any stage and re-run this script to refresh.</p>
+<nav>{"".join(f"<a href='#{m}'>{m}</a>" for m in model_data)}</nav>
+{cross_model_headline(model_data)}
+{sections}
 </body>
 </html>
 """
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
-    args = parser.parse_args()
-    model = args.model
-
+def load_model_data(model: str) -> dict:
     fairness_data = try_load(RESULTS_DIR / "fairness" / f"{model}.json")
     shap_data = try_load(RESULTS_DIR / "explain_shap" / f"{model}_examples.json")
     arg_data = try_load(RESULTS_DIR / "explain_argumentation" / f"{model}_examples.json")
@@ -419,29 +468,45 @@ def main():
     baseline_data = try_load(RESULTS_DIR / "baseline" / f"baseline_{model}.json")
 
     figs = {}
-    figs["fairness_metrics"] = fig_fairness_comparison(fairness_data)
-    figs["fairness_accuracy"] = fig_fairness_accuracy(fairness_data)
+    figs["fairness_metrics"] = fig_fairness_comparison(fairness_data, model)
+    figs["fairness_accuracy"] = fig_fairness_accuracy(fairness_data, model)
     # Produced directly by 03_fairness.py (not re-derived here) since that's
     # where the DIR transform actually runs; just picked up if present.
-    dir_repair_path = FIGURES_DIR / "dir_repair_priors_count.png"
+    dir_repair_path = FIGURES_DIR / f"dir_repair_priors_count_{model}.png"
     figs["dir_repair"] = dir_repair_path.name if dir_repair_path.exists() else None
-    figs["explanations_comparison"] = fig_explanations_comparison(shap_data, arg_data)
+    figs["explanations_comparison"] = fig_explanations_comparison(shap_data, arg_data, model)
 
-    robustness_figs = fig_robustness_curves(robustness_data)
+    robustness_figs = fig_robustness_curves(robustness_data, model)
     if robustness_figs:
         figs["robustness_accuracy"], figs["robustness_fairness"] = robustness_figs
 
     baseline_accuracy = baseline_data["test"]["accuracy"] if baseline_data else None
-    privacy_figs = fig_privacy_curves(privacy_data, baseline_accuracy)
+    privacy_figs = fig_privacy_curves(privacy_data, baseline_accuracy, model)
     if privacy_figs:
         figs["privacy_utility"], figs["privacy_subgroup"] = privacy_figs
 
-    html = render_html(model, figs, fairness_data, robustness_data, privacy_data)
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    (FIGURES_DIR / "summary.html").write_text(html)
+    return {"figs": figs, "fairness": fairness_data, "robustness": robustness_data, "privacy": privacy_data}
 
-    print(f"Wrote {sum(1 for v in figs.values() if v)} figures and "
-          f"{FIGURES_DIR / 'summary.html'}")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", nargs="+", choices=["logreg", "rf"], default=["logreg", "rf"],
+                         help="Which models to include in the combined summary page.")
+    args = parser.parse_args()
+
+    model_data = {}
+    for model in args.models:
+        data = load_model_data(model)
+        if any([data["fairness"], data["robustness"], data["privacy"]]):
+            model_data[model] = data
+
+    html = render_html(model_data)
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = FIGURES_DIR / "summary.html"
+    out_path.write_text(html)
+
+    n_figs = sum(1 for d in model_data.values() for v in d["figs"].values() if v)
+    print(f"Wrote {n_figs} figures for {list(model_data)} and {out_path}")
 
 
 if __name__ == "__main__":

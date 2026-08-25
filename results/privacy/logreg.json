@@ -1,6 +1,8 @@
 {
   "model": "logreg",
-  "data_norm_bound": 80.01874780324921,
+  "mechanism_info": {
+    "data_norm_bound": 80.01874780324921
+  },
   "runs": [
     {
       "epsilon": 0.1,

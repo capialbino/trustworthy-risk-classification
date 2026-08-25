@@ -2,23 +2,33 @@
 abstract argumentation framework (AF).
 
 Usage:
-    python 05_explain_argumentation.py [--model logreg] [--n-examples 5]
+    python 04_explain_shap.py --model logreg   # must run first, see below
+    python 05_explain_argumentation.py [--model logreg|rf] [--n-examples 5]
 
-For a fitted logistic-regression prediction, each feature's contribution to
-the logit (coefficient x mean-centered value -- the same linear decomposition
-SHAP's LinearExplainer computes) becomes one argument for HIGH_RISK or
-LOW_RISK. Arguments attack same-strength-or-weaker arguments for the
-opposite conclusion (a standard weighted-argumentation defeat rule: a
-stronger piece of evidence defeats a strictly weaker, conflicting one). The
-grounded extension is then computed with the textbook iterative procedure:
-repeatedly accept every argument with no surviving attacker, and discard
-whatever it attacks.
+Reads the SHAP attributions already computed and saved by 04_explain_shap.py
+(results/explain_shap/<model>_examples.json) and layers Dung's grounded
+semantics on top of them: each feature's SHAP value becomes one argument
+for HIGH_RISK or LOW_RISK, arguments attack same-strength-or-weaker
+arguments for the opposite conclusion (a standard weighted-argumentation
+defeat rule: a stronger piece of evidence defeats a strictly weaker,
+conflicting one), and the grounded extension is computed with the textbook
+iterative procedure: repeatedly accept every argument with no surviving
+attacker, and discard whatever it attacks.
+
+Reusing SHAP's attributions (rather than recomputing coefficient x value by
+hand, as an earlier version of this script did) is what makes this
+model-agnostic: SHAP already has an exact, model-appropriate attribution
+method for both models used in this project (LinearExplainer for logreg,
+TreeExplainer for rf -- neither of which the argumentation module needs to
+know anything about), so this script only has to implement the one part
+that's actually novel here: the attack relation and grounded-semantics
+evaluation, not a second feature-attribution method.
 
 No existing AF library is used (see the project README for why: a
 suitable one exists on PyPI -- `python-argumentation` -- but it would only
-save the ~20-line grounded-semantics loop below; the feature-to-argument
-extraction and defeat rule still have to be written by hand either way, so
-a dependency wasn't worth adding under the deadline).
+save the ~20-line grounded-semantics loop below; the argument-construction
+and defeat-rule design still have to be written by hand either way, so a
+dependency wasn't worth adding under the deadline).
 """
 
 from __future__ import annotations
@@ -26,9 +36,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 
-import numpy as np
-
-from utils import RESULTS_DIR, load_model, load_processed_split, save_json
+from utils import RESULTS_DIR, load_json, save_json
 
 HIGH_RISK = "HIGH_RISK"
 LOW_RISK = "LOW_RISK"
@@ -86,25 +94,23 @@ class DungFramework:
         return accepted
 
 
-def build_framework(coefs: np.ndarray, feature_names: list[str], row: np.ndarray,
-                     background_mean: np.ndarray, min_strength: float = 1e-3) -> DungFramework:
-    """One argument per feature whose (coefficient x mean-centered value)
-    contribution to the logit exceeds min_strength. A stronger argument
-    attacks every strictly weaker argument for the opposite claim -- this
-    asymmetric, strength-ordered attack relation is what lets the grounded
-    extension resolve to a non-empty, unique justified set instead of the
-    empty set that plain symmetric rebuttal would produce.
+def build_framework(feature_contributions: list[dict], min_strength: float = 1e-3) -> DungFramework:
+    """One argument per feature whose SHAP value exceeds min_strength. A
+    stronger argument attacks every strictly weaker argument for the
+    opposite claim -- this asymmetric, strength-ordered attack relation is
+    what lets the grounded extension resolve to a non-empty, unique
+    justified set instead of the empty set that plain symmetric rebuttal
+    would produce.
     """
-    contributions = coefs * (row - background_mean)
-
     framework = DungFramework()
-    for feature, value, contribution in zip(feature_names, row, contributions):
-        if abs(contribution) < min_strength:
+    for c in feature_contributions:
+        strength = abs(c["shap_value"])
+        if strength < min_strength:
             continue
-        claim = HIGH_RISK if contribution > 0 else LOW_RISK
+        claim = HIGH_RISK if c["shap_value"] > 0 else LOW_RISK
         framework.add_argument(Argument(
-            id=feature, claim=claim, feature=feature,
-            feature_value=float(value), strength=abs(float(contribution)),
+            id=c["feature"], claim=claim, feature=c["feature"],
+            feature_value=c["value"], strength=strength,
         ))
 
     args = list(framework.arguments.values())
@@ -116,8 +122,8 @@ def build_framework(coefs: np.ndarray, feature_names: list[str], row: np.ndarray
     return framework
 
 
-def explain_prediction(model, feature_names, row, background_mean) -> dict:
-    framework = build_framework(model.coef_[0], feature_names, row.values, background_mean)
+def explain_prediction(feature_contributions: list[dict], predicted_proba: float) -> dict:
+    framework = build_framework(feature_contributions)
     justified = framework.grounded_extension()
     defeated = set(framework.arguments) - justified
 
@@ -127,7 +133,7 @@ def explain_prediction(model, feature_names, row, background_mean) -> dict:
             for aid, a in framework.arguments.items() if aid in ids
         ), key=lambda d: -d["strength"])
 
-    predicted_claim = HIGH_RISK if model.predict(row.to_frame().T)[0] == 1 else LOW_RISK
+    predicted_claim = HIGH_RISK if predicted_proba >= 0.5 else LOW_RISK
     return {
         "predicted_claim": predicted_claim,
         "justified_arguments": describe(justified),
@@ -139,24 +145,24 @@ def explain_prediction(model, feature_names, row, background_mean) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg"], default="logreg",
-                         help="The linear coef*value decomposition requires a linear model.")
-    parser.add_argument("--n-examples", type=int, default=5)
+    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
     args = parser.parse_args()
 
-    X_train, _, _ = load_processed_split("train")
-    X_test, y_test, prot_test = load_processed_split("test")
-    model = load_model(f"baseline_{args.model}")
-    background_mean = X_train.mean().values
+    shap_path = RESULTS_DIR / "explain_shap" / f"{args.model}_examples.json"
+    try:
+        shap_data = load_json(shap_path)
+    except FileNotFoundError:
+        raise SystemExit(
+            f"{shap_path} not found -- run `python 04_explain_shap.py --model {args.model}` first."
+        )
 
     examples = []
-    for i in range(min(args.n_examples, len(X_test))):
-        row = X_test.iloc[i]
-        explanation = explain_prediction(model, list(X_test.columns), row, background_mean)
+    for ex in shap_data["examples"]:
+        explanation = explain_prediction(ex["feature_contributions"], ex["predicted_proba"])
         examples.append({
-            "index": int(X_test.index[i]),
-            "true_label": int(y_test.iloc[i]),
-            "race": "African-American" if prot_test.iloc[i] == 1 else "Caucasian",
+            "index": ex["index"],
+            "true_label": ex["true_label"],
+            "race": ex["race"],
             **explanation,
         })
 
