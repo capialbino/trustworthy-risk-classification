@@ -31,7 +31,7 @@ def summarize_fairness(data) -> str:
              f"(statistical parity diff {b['statistical_parity_difference']:.3f}, "
              f"predictive parity diff {b['predictive_parity_difference']:.3f}, accuracy "
              f"{b['overall_accuracy']:.3f})."]
-    for key, method_desc in [("preprocessing", "Pre-processing (reweighing)"),
+    for key, method_desc in [("preprocessing", "Pre-processing (Disparate Impact Remover)"),
                               ("inprocessing", "In-processing (ExponentiatedGradient)"),
                               ("postprocessing", "Post-processing (ThresholdOptimizer)")]:
         m = data[key]

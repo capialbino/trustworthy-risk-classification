@@ -30,7 +30,11 @@
       "equalized_odds_difference": 0.027861390797789876,
       "predictive_parity_difference": 0.11336812525090328,
       "counterfactual_matched_pair_gap": 0.04512067156348373,
-      "overall_accuracy": 0.4652777777777778
+      "overall_accuracy": 0.4652777777777778,
+      "precision": 0.42121684867394693,
+      "recall": 0.36193029490616624,
+      "f1": 0.3893294881038212,
+      "roc_auc": 0.4257783756806388
     },
     {
       "epsilon": 0.5,
@@ -60,7 +64,11 @@
       "equalized_odds_difference": 0.14355025841155994,
       "predictive_parity_difference": 0.15172242874845104,
       "counterfactual_matched_pair_gap": 0.05036726128016789,
-      "overall_accuracy": 0.5643939393939394
+      "overall_accuracy": 0.5643939393939394,
+      "precision": 0.535264483627204,
+      "recall": 0.5697050938337802,
+      "f1": 0.551948051948052,
+      "roc_auc": 0.6049359511667637
     },
     {
       "epsilon": 1.0,
@@ -90,7 +98,11 @@
       "equalized_odds_difference": 0.14719317176863844,
       "predictive_parity_difference": 0.141340008594171,
       "counterfactual_matched_pair_gap": 0.08604407135362015,
-      "overall_accuracy": 0.5896464646464646
+      "overall_accuracy": 0.5896464646464646,
+      "precision": 0.5591133004926109,
+      "recall": 0.6085790884718498,
+      "f1": 0.5827984595635429,
+      "roc_auc": 0.626417264391792
     },
     {
       "epsilon": 5.0,
@@ -120,7 +132,11 @@
       "equalized_odds_difference": 0.11095875962451218,
       "predictive_parity_difference": 0.15426558297275167,
       "counterfactual_matched_pair_gap": 0.10283315844700944,
-      "overall_accuracy": 0.6054292929292929
+      "overall_accuracy": 0.6054292929292929,
+      "precision": 0.5780645161290323,
+      "recall": 0.6005361930294906,
+      "f1": 0.589086127547666,
+      "roc_auc": 0.6528342088593421
     },
     {
       "epsilon": 10.0,
@@ -150,7 +166,11 @@
       "equalized_odds_difference": 0.12715309160831778,
       "predictive_parity_difference": 0.18403494239024026,
       "counterfactual_matched_pair_gap": 0.11752360965372508,
-      "overall_accuracy": 0.6092171717171717
+      "overall_accuracy": 0.6092171717171717,
+      "precision": 0.5834428383705651,
+      "recall": 0.5951742627345844,
+      "f1": 0.5892501658925016,
+      "roc_auc": 0.6555583637794571
     }
   ]
 }

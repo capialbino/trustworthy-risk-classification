@@ -19,7 +19,7 @@ from fairlearn.metrics import (
     false_positive_rate,
     selection_rate,
 )
-from sklearn.metrics import accuracy_score, precision_score, recall_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
@@ -65,11 +65,15 @@ def model_predict(model, X, protected) -> np.ndarray:
 
 
 def predict_proba_positive(model, X, protected) -> np.ndarray:
-    """P(y=1) for a plain sklearn estimator, or a Fairlearn
-    ExponentiatedGradient reduction (probabilities via the semi-internal but
-    stable _pmf_predict method). Not used for ThresholdOptimizer, which
-    exposes neither -- see counterfactual_gap for why that model needs a
-    different (but comparable) treatment rather than a fallback here.
+    """P(y=1) for a plain sklearn estimator, or for either Fairlearn
+    reduction (ExponentiatedGradient, ThresholdOptimizer) via the
+    semi-internal but stable _pmf_predict method -- both expose it, though
+    for ThresholdOptimizer it's sparse (a handful of distinct values, since
+    post-processing is fundamentally a per-group threshold rather than a
+    smooth score; Hardt et al.'s method randomizes between two decision
+    rules only for individuals near the threshold). counterfactual_gap
+    deliberately does NOT use this (see its own docstring) -- it needs hard
+    decisions specifically, not a continuous score.
     """
     if hasattr(model, "predict_proba"):
         return model.predict_proba(X)[:, 1]
@@ -109,11 +113,18 @@ def counterfactual_gap(model, X, protected) -> float:
 
 def compute_all_metrics(model, X, y, protected) -> dict:
     """AEQUITAS-style bias metrics (statistical parity, equalized odds,
-    predictive parity, counterfactual matched-pair gap) plus overall and
-    per-group accuracy, for any fitted model exposing .predict() (with or
-    without a sensitive_features argument -- see model_predict).
+    predictive parity, counterfactual matched-pair gap) plus standard
+    classification metrics (accuracy, precision, recall, F1, ROC AUC),
+    overall and per-group, for any fitted model exposing .predict() (with
+    or without a sensitive_features argument -- see model_predict).
+
+    ROC AUC uses predict_proba_positive's continuous score for every model
+    type (see that function's docstring for the ThresholdOptimizer caveat:
+    its score is sparse, so its AUC is a coarser summary than the other
+    models' but still a valid ranking-quality measure).
     """
     y_pred = model_predict(model, X, protected)
+    y_score = predict_proba_positive(model, X, protected)
     mf = group_metric_frame(y, y_pred, protected)
     by_group = mf.by_group.rename(index=GROUP_LABEL).to_dict()
 
@@ -130,4 +141,8 @@ def compute_all_metrics(model, X, y, protected) -> dict:
         ),
         "counterfactual_matched_pair_gap": counterfactual_gap(model, X, protected),
         "overall_accuracy": float((y_pred == y).mean()),
+        "precision": float(precision_score(y, y_pred)),
+        "recall": float(recall_score(y, y_pred)),
+        "f1": float(f1_score(y, y_pred)),
+        "roc_auc": float(roc_auc_score(y, y_score)),
     }

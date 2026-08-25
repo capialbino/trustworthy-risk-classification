@@ -18,7 +18,7 @@ DP LogisticRegression across privacy budgets -- epsilon=0.1: accuracy=0.465, equ
 ## 5. Diversity Non Discrimination And Fairness
 *Pipeline stage(s): 03_fairness.py*
 
-Baseline equalized-odds difference 0.305 (statistical parity diff 0.257, predictive parity diff 0.117, accuracy 0.676). Pre-processing (reweighing): equalized-odds diff 0.311, accuracy 0.676. In-processing (ExponentiatedGradient): equalized-odds diff 0.098, accuracy 0.566. Post-processing (ThresholdOptimizer): equalized-odds diff 0.019, accuracy 0.635.
+Baseline equalized-odds difference 0.305 (statistical parity diff 0.257, predictive parity diff 0.117, accuracy 0.676). Pre-processing (Disparate Impact Remover): equalized-odds diff 0.085, accuracy 0.662. In-processing (ExponentiatedGradient): equalized-odds diff 0.098, accuracy 0.566. Post-processing (ThresholdOptimizer): equalized-odds diff 0.019, accuracy 0.635.
 
 ## 7. Accountability
 *Pipeline stage(s): all stages*

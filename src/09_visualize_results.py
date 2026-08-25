@@ -79,7 +79,7 @@ def bar_with_labels(ax, x, values, color, width, offset, label):
 
 FAIRNESS_CONDITIONS = [
     ("baseline", "Baseline", BLUE),
-    ("preprocessing", "Pre-processing\n(reweighing)", AQUA),
+    ("preprocessing", "Pre-processing\n(DIR)", AQUA),
     ("inprocessing", "In-processing\n(ExponentiatedGradient)", ORANGE),
     ("postprocessing", "Post-processing\n(ThresholdOptimizer)", YELLOW),
 ]
@@ -273,6 +273,25 @@ def fig_explanations_comparison(shap_data, arg_data, n=3) -> str | None:
     return savefig(fig, "explanations_comparison.png")
 
 
+METRIC_TABLE_COLS = [
+    ("overall_accuracy", "Accuracy"),
+    ("precision", "Precision"),
+    ("recall", "Recall"),
+    ("f1", "F1"),
+    ("roc_auc", "ROC AUC"),
+]
+
+
+def metrics_table_html(rows: list[tuple[str, dict]]) -> str:
+    """rows: list of (row label, metrics dict as returned by compute_all_metrics)."""
+    header = "<tr><th>Model</th>" + "".join(f"<th>{label}</th>" for _, label in METRIC_TABLE_COLS) + "</tr>"
+    body = ""
+    for row_label, m in rows:
+        cells = "".join(f"<td>{m[key]:.3f}</td>" for key, _ in METRIC_TABLE_COLS)
+        body += f"<tr><td>{row_label}</td>{cells}</tr>"
+    return f"<table class='metrics'>{header}{body}</table>"
+
+
 def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_data) -> str:
     def img(name, alt):
         if name is None:
@@ -295,6 +314,28 @@ def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_
             f"mitigated model.</p>"
         )
 
+    fairness_table = ""
+    if fairness_data:
+        fairness_table = metrics_table_html([
+            (label, fairness_data[key]) for key, label, _ in FAIRNESS_CONDITIONS
+        ])
+
+    robustness_table = ""
+    if robustness_data:
+        eps = robustness_data["epsilons"][-1]
+        robustness_table = metrics_table_html([
+            ("Baseline, clean", robustness_data["baseline"]["clean"]),
+            (f"Baseline, FGSM eps={eps}", robustness_data["baseline"]["under_attack"][-1]),
+            ("Mitigated, clean", robustness_data["mitigated"]["clean"]),
+            (f"Mitigated, FGSM eps={eps}", robustness_data["mitigated"]["under_attack"][-1]),
+        ])
+
+    privacy_table = ""
+    if privacy_data:
+        privacy_table = metrics_table_html([
+            (f"epsilon={r['epsilon']}", r) for r in privacy_data["runs"]
+        ])
+
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -305,6 +346,7 @@ def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_
          color: {INK}; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }}
   h1 {{ font-size: 1.5rem; }}
   h2 {{ font-size: 1.15rem; border-bottom: 1px solid {GRID}; padding-bottom: .3rem; margin-top: 2.5rem; }}
+  h3 {{ font-size: .95rem; color: {SECONDARY_INK}; margin-top: 1.5rem; }}
   .headline {{ background: {SURFACE}; border: 1px solid {AXIS}; border-radius: 8px;
                padding: 1rem 1.2rem; font-size: 1rem; }}
   .caption {{ color: {SECONDARY_INK}; font-size: .9rem; }}
@@ -312,6 +354,12 @@ def render_html(model: str, figs: dict, fairness_data, robustness_data, privacy_
   img {{ max-width: 100%; border: 1px solid {GRID}; border-radius: 6px; margin: .5rem 0; }}
   .row {{ display: flex; gap: 1rem; flex-wrap: wrap; }}
   .row > div {{ flex: 1 1 300px; }}
+  table.metrics {{ border-collapse: collapse; width: 100%; font-size: .88rem; margin: .5rem 0 1.5rem; }}
+  table.metrics th, table.metrics td {{ text-align: right; padding: .4rem .6rem;
+                                          border-bottom: 1px solid {GRID}; }}
+  table.metrics th:first-child, table.metrics td:first-child {{ text-align: left; }}
+  table.metrics th {{ color: {SECONDARY_INK}; font-weight: 600; }}
+  table.metrics tr:hover {{ background: {SURFACE}; }}
 </style>
 </head>
 <body>
@@ -325,6 +373,10 @@ stage and re-run this script to refresh.</p>
   <div>{img(figs.get('fairness_metrics'), 'Fairness metrics: baseline vs mitigated')}</div>
   <div>{img(figs.get('fairness_accuracy'), 'Accuracy: baseline vs mitigated')}</div>
 </div>
+<h3>Classification metrics</h3>
+{fairness_table or "<p class='missing'>Not run yet.</p>"}
+<h3>Pre-processing (DIR): does the repair actually work?</h3>
+{img(figs.get('dir_repair'), "priors_count distribution by race, before/after DIR repair")}
 
 <h2>4. Explainability -- SHAP vs. Dung argumentation</h2>
 {img(figs.get('explanations_comparison'), 'SHAP vs argumentation explanations')}
@@ -334,12 +386,16 @@ stage and re-run this script to refresh.</p>
   <div>{img(figs.get('robustness_accuracy'), 'Accuracy under adversarial perturbation')}</div>
   <div>{img(figs.get('robustness_fairness'), 'Fairness under adversarial perturbation')}</div>
 </div>
+<h3>Classification metrics, clean vs. strongest perturbation tested</h3>
+{robustness_table or "<p class='missing'>Not run yet.</p>"}
 
 <h2>6. Privacy</h2>
 <div class="row">
   <div>{img(figs.get('privacy_utility'), 'Privacy-utility trade-off')}</div>
   <div>{img(figs.get('privacy_subgroup'), 'Per-group accuracy across privacy budgets')}</div>
 </div>
+<h3>Classification metrics per privacy budget</h3>
+{privacy_table or "<p class='missing'>Not run yet.</p>"}
 
 <h2>7. ALTAI audit</h2>
 <p class="caption">See results/audit/{model}_altai_summary.md for the full qualitative writeup.</p>
@@ -365,6 +421,10 @@ def main():
     figs = {}
     figs["fairness_metrics"] = fig_fairness_comparison(fairness_data)
     figs["fairness_accuracy"] = fig_fairness_accuracy(fairness_data)
+    # Produced directly by 03_fairness.py (not re-derived here) since that's
+    # where the DIR transform actually runs; just picked up if present.
+    dir_repair_path = FIGURES_DIR / "dir_repair_priors_count.png"
+    figs["dir_repair"] = dir_repair_path.name if dir_repair_path.exists() else None
     figs["explanations_comparison"] = fig_explanations_comparison(shap_data, arg_data)
 
     robustness_figs = fig_robustness_curves(robustness_data)

@@ -8,6 +8,7 @@
          color: #0b0b0b; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }
   h1 { font-size: 1.5rem; }
   h2 { font-size: 1.15rem; border-bottom: 1px solid #e1e0d9; padding-bottom: .3rem; margin-top: 2.5rem; }
+  h3 { font-size: .95rem; color: #52514e; margin-top: 1.5rem; }
   .headline { background: #fcfcfb; border: 1px solid #c3c2b7; border-radius: 8px;
                padding: 1rem 1.2rem; font-size: 1rem; }
   .caption { color: #52514e; font-size: .9rem; }
@@ -15,6 +16,12 @@
   img { max-width: 100%; border: 1px solid #e1e0d9; border-radius: 6px; margin: .5rem 0; }
   .row { display: flex; gap: 1rem; flex-wrap: wrap; }
   .row > div { flex: 1 1 300px; }
+  table.metrics { border-collapse: collapse; width: 100%; font-size: .88rem; margin: .5rem 0 1.5rem; }
+  table.metrics th, table.metrics td { text-align: right; padding: .4rem .6rem;
+                                          border-bottom: 1px solid #e1e0d9; }
+  table.metrics th:first-child, table.metrics td:first-child { text-align: left; }
+  table.metrics th { color: #52514e; font-weight: 600; }
+  table.metrics tr:hover { background: #fcfcfb; }
 </style>
 </head>
 <body>
@@ -28,6 +35,13 @@ stage and re-run this script to refresh.</p>
   <div><img src='fairness_metrics.png' alt='Fairness metrics: baseline vs mitigated'></div>
   <div><img src='fairness_accuracy.png' alt='Accuracy: baseline vs mitigated'></div>
 </div>
+<h3>Classification metrics</h3>
+<table class='metrics'><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC AUC</th></tr><tr><td>Baseline</td><td>0.676</td><td>0.675</td><td>0.601</td><td>0.635</td><td>0.735</td></tr><tr><td>Pre-processing
+(DIR)</td><td>0.662</td><td>0.659</td><td>0.587</td><td>0.621</td><td>0.720</td></tr><tr><td>In-processing
+(ExponentiatedGradient)</td><td>0.566</td><td>0.576</td><td>0.300</td><td>0.395</td><td>0.609</td></tr><tr><td>Post-processing
+(ThresholdOptimizer)</td><td>0.635</td><td>0.606</td><td>0.643</td><td>0.624</td><td>0.649</td></tr></table>
+<h3>Pre-processing (DIR): does the repair actually work?</h3>
+<img src='dir_repair_priors_count.png' alt='priors_count distribution by race, before/after DIR repair'>
 
 <h2>4. Explainability -- SHAP vs. Dung argumentation</h2>
 <img src='explanations_comparison.png' alt='SHAP vs argumentation explanations'>
@@ -37,12 +51,16 @@ stage and re-run this script to refresh.</p>
   <div><img src='robustness_accuracy.png' alt='Accuracy under adversarial perturbation'></div>
   <div><img src='robustness_fairness.png' alt='Fairness under adversarial perturbation'></div>
 </div>
+<h3>Classification metrics, clean vs. strongest perturbation tested</h3>
+<table class='metrics'><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC AUC</th></tr><tr><td>Baseline, clean</td><td>0.676</td><td>0.675</td><td>0.601</td><td>0.635</td><td>0.735</td></tr><tr><td>Baseline, FGSM eps=0.2</td><td>0.653</td><td>0.645</td><td>0.586</td><td>0.614</td><td>0.718</td></tr><tr><td>Mitigated, clean</td><td>0.566</td><td>0.576</td><td>0.300</td><td>0.395</td><td>0.609</td></tr><tr><td>Mitigated, FGSM eps=0.2</td><td>0.426</td><td>0.408</td><td>0.488</td><td>0.444</td><td>0.486</td></tr></table>
 
 <h2>6. Privacy</h2>
 <div class="row">
   <div><img src='privacy_utility.png' alt='Privacy-utility trade-off'></div>
   <div><img src='privacy_subgroup.png' alt='Per-group accuracy across privacy budgets'></div>
 </div>
+<h3>Classification metrics per privacy budget</h3>
+<table class='metrics'><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC AUC</th></tr><tr><td>epsilon=0.1</td><td>0.465</td><td>0.421</td><td>0.362</td><td>0.389</td><td>0.426</td></tr><tr><td>epsilon=0.5</td><td>0.564</td><td>0.535</td><td>0.570</td><td>0.552</td><td>0.605</td></tr><tr><td>epsilon=1.0</td><td>0.590</td><td>0.559</td><td>0.609</td><td>0.583</td><td>0.626</td></tr><tr><td>epsilon=5.0</td><td>0.605</td><td>0.578</td><td>0.601</td><td>0.589</td><td>0.653</td></tr><tr><td>epsilon=10.0</td><td>0.609</td><td>0.583</td><td>0.595</td><td>0.589</td><td>0.656</td></tr></table>
 
 <h2>7. ALTAI audit</h2>
 <p class="caption">See results/audit/logreg_altai_summary.md for the full qualitative writeup.</p>

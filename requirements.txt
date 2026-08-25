@@ -7,3 +7,9 @@ matplotlib==3.7.5
 adversarial-robustness-toolbox==1.20.1
 diffprivlib==0.6.5
 joblib==1.4.2
+
+# For notebooks/01_eda.ipynb only -- not needed by any src/ pipeline stage.
+jupyter==1.1.1
+notebook==7.3.3
+nbconvert==7.16.6
+ipykernel==6.29.5
