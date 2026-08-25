@@ -82,10 +82,10 @@ If you're describing this to someone (a professor, a report reader): say
 you're **following the AEQUITAS methodology** (its documented detection
 metrics, and its fair-by-design mitigation categories of pre/in/post
 -processing), not "using the AEQUITAS toolkit" -- the latter implies
-software that doesn't exist to install. Right now only the in-processing
-category (`ExponentiatedGradient`) is implemented; pre- and
-post-processing mitigations are discussed as categories but not yet run
-as separate experiments (see below).
+software that doesn't exist to install. All three Fair-by-Design
+categories are implemented and compared in `03_fairness.py`: reweighing
+(pre), `ExponentiatedGradient` (in), `ThresholdOptimizer` (post) -- see
+"Key results" below for how they compare.
 
 ## Scope and known limitations
 
@@ -115,12 +115,40 @@ Flagged up front rather than silently cut:
   (`TreeExplainer`, and a black-box ART attack like HopSkipJump instead of
   FGSM) is a scoped stretch goal, not yet implemented.
 
-## Key result so far
+## Key results so far
 
-Fairlearn's `ExponentiatedGradient` under an `EqualizedOdds` constraint cuts
-the baseline's equalized-odds gap roughly 4-5x (~0.30 -> ~0.07-0.09
-depending on run), but this is not a free lunch: overall accuracy drops
-substantially, predictive parity gets *worse*, and the mitigated model
-degrades more under adversarial perturbation than the unconstrained
-baseline does. This tension across pillars -- not any single pillar's
-number in isolation -- is the intended finding of this project.
+**Fairness mitigation, three ways** (`03_fairness.py`, one method per
+AEQUITAS Fair-by-Design category, all targeting the baseline's 0.305
+equalized-odds gap):
+
+| | equalized-odds diff | accuracy | counterfactual flip rate |
+|---|---|---|---|
+| Baseline | 0.305 | 0.676 | 0.03 |
+| Pre-processing (reweighing) | 0.311 (no effect) | 0.676 | 0.04 |
+| In-processing (ExponentiatedGradient) | 0.098 | 0.566 | 0.13 |
+| Post-processing (ThresholdOptimizer) | 0.019 (best) | 0.635 (best among effective methods) | 0.26 (worst) |
+
+Three findings worth the report's attention:
+- **Reweighing does essentially nothing here.** Its mechanism only acts
+  through whatever correlation exists between race and the *other*
+  features (race itself is excluded from the model), and that correlation,
+  combined with a training set that isn't wildly imbalanced by
+  (group, label), is too weak to move the decision boundary.
+- **Post-processing gets the best group-fairness numbers at the lowest
+  accuracy cost -- but the worst individual-fairness cost.** Its
+  counterfactual (matched-pair) flip rate is 6-8x every other condition's,
+  because per-group thresholds are, definitionally, different decision
+  rules for otherwise-identical individuals depending on group membership.
+  This is the classic group-fairness-vs-individual-fairness tension
+  (Hardt et al., 2016), reproduced directly in this dataset.
+- **In-processing is the most robust to adversarial perturbation of the
+  effective mitigations but costs the most accuracy**, and (per the
+  robustness stage below) degrades *faster* than the unmitigated baseline
+  under FGSM. Fairness, accuracy, and robustness pull in different
+  directions depending on which mitigation category is used -- exactly the
+  cross-pillar interaction this project is meant to surface.
+
+Only the in-processing model is carried into the robustness and privacy
+stages (see "Scope and known limitations"): the mitigated model there
+degrades to 0.426 accuracy under FGSM epsilon=0.2 (baseline: 0.653), while
+its equalized-odds gap widens from 0.098 to 0.228 under the same attack.

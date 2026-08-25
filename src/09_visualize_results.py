@@ -25,9 +25,10 @@ from utils import RESULTS_DIR, load_json
 # Colors from the project's validated categorical palette (light mode):
 # fixed roles, reused consistently across every figure so "blue" always
 # means the same series everywhere in the report.
-BLUE = "#2a78d6"    # baseline model
-ORANGE = "#eb6834"  # mitigated / fairness-constrained model
-AQUA = "#1baf7a"    # differentially private model
+BLUE = "#2a78d6"    # baseline model (every chart)
+ORANGE = "#eb6834"  # in-processing / "mitigated" model (fairness, robustness, privacy charts)
+AQUA = "#1baf7a"    # pre-processing model (fairness chart) / DP model (privacy chart) -- never both at once
+YELLOW = "#eda100"  # post-processing model (fairness chart only)
 RED = "#e34948"      # diverging pole (HIGH_RISK / defeated)
 INK = "#0b0b0b"
 SECONDARY_INK = "#52514e"
@@ -76,6 +77,14 @@ def bar_with_labels(ax, x, values, color, width, offset, label):
     return positions
 
 
+FAIRNESS_CONDITIONS = [
+    ("baseline", "Baseline", BLUE),
+    ("preprocessing", "Pre-processing\n(reweighing)", AQUA),
+    ("inprocessing", "In-processing\n(ExponentiatedGradient)", ORANGE),
+    ("postprocessing", "Post-processing\n(ThresholdOptimizer)", YELLOW),
+]
+
+
 def fig_fairness_comparison(data) -> str | None:
     if data is None:
         return None
@@ -86,19 +95,22 @@ def fig_fairness_comparison(data) -> str | None:
         ("counterfactual_matched_pair_gap", "Counterfactual\nmatched-pair gap"),
     ]
     labels = [m[1] for m in metrics]
-    baseline_vals = [data["baseline"][m[0]] for m in metrics]
-    mitigated_vals = [data["mitigated"][m[0]] for m in metrics]
+    n_cond = len(FAIRNESS_CONDITIONS)
+    width = 0.8 / n_cond
+    offsets = [(-0.4 + width / 2 + i * width) for i in range(n_cond)]
 
-    fig, ax = plt.subplots(figsize=(7, 4))
-    bar_with_labels(ax, labels, baseline_vals, BLUE, 0.35, -0.2, "Baseline")
-    bar_with_labels(ax, labels, mitigated_vals, ORANGE, 0.35, 0.2, "Mitigated (EqualizedOdds)")
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    for (key, label, color), offset in zip(FAIRNESS_CONDITIONS, offsets):
+        vals = [data[key][m[0]] for m in metrics]
+        bar_with_labels(ax, labels, vals, color, width, offset, label.replace("\n", " "))
     ax.set_xticks(np.arange(len(labels)))
     ax.set_xticklabels(labels)
     ax.set_ylabel("Disparity (lower is fairer)")
-    ax.set_title("Fairness: baseline vs. mitigated model")
+    ax.set_title("Fairness: baseline vs. one mitigation per AEQUITAS category")
     ax.grid(axis="y", linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=8, loc="upper center",
+              bbox_to_anchor=(0.5, 1.18), ncol=4)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
     return savefig(fig, "fairness_metrics.png")
@@ -107,16 +119,20 @@ def fig_fairness_comparison(data) -> str | None:
 def fig_fairness_accuracy(data) -> str | None:
     if data is None:
         return None
-    fig, ax = plt.subplots(figsize=(3.5, 4))
-    vals = [data["baseline"]["overall_accuracy"], data["mitigated"]["overall_accuracy"]]
-    colors = [BLUE, ORANGE]
-    bars = ax.bar(["Baseline", "Mitigated"], vals, color=colors, width=0.5)
+    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    labels = [label for _, label, _ in FAIRNESS_CONDITIONS]
+    vals = [data[key]["overall_accuracy"] for key, _, _ in FAIRNESS_CONDITIONS]
+    colors = [color for _, _, color in FAIRNESS_CONDITIONS]
+    x = np.arange(len(labels))
+    bars = ax.bar(x, vals, color=colors, width=0.6)
     for rect, v in zip(bars, vals):
         ax.text(rect.get_x() + rect.get_width() / 2, v, f"{v:.2f}",
                  ha="center", va="bottom", fontsize=9, color=SECONDARY_INK)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8)
     ax.set_ylabel("Test accuracy")
     ax.set_ylim(0, 1)
-    ax.set_title("Accuracy cost of mitigation")
+    ax.set_title("Accuracy cost of each mitigation")
     ax.grid(axis="y", linewidth=0.6)
     ax.set_axisbelow(True)
     for spine in ("top", "right"):

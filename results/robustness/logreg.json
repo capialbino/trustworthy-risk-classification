@@ -33,7 +33,7 @@
       "statistical_parity_difference": 0.2568517468399898,
       "equalized_odds_difference": 0.3046416720079836,
       "predictive_parity_difference": 0.11739900480728682,
-      "counterfactual_matched_pair_gap": 0.02576072103999719,
+      "counterfactual_matched_pair_gap": 0.03147953830010493,
       "overall_accuracy": 0.6755050505050505
     },
     "under_attack": [
@@ -64,7 +64,7 @@
         "statistical_parity_difference": 0.25790106478332664,
         "equalized_odds_difference": 0.3046416720079836,
         "predictive_parity_difference": 0.11598489767453046,
-        "counterfactual_matched_pair_gap": 0.025978472976206406,
+        "counterfactual_matched_pair_gap": 0.03777544596012592,
         "overall_accuracy": 0.6748737373737373
       },
       {
@@ -94,7 +94,7 @@
         "statistical_parity_difference": 0.2583932963383626,
         "equalized_odds_difference": 0.28439875702822653,
         "predictive_parity_difference": 0.08994269676061284,
-        "counterfactual_matched_pair_gap": 0.02603293786638143,
+        "counterfactual_matched_pair_gap": 0.048268625393494226,
         "overall_accuracy": 0.6761363636363636
       },
       {
@@ -124,7 +124,7 @@
         "statistical_parity_difference": 0.251453829179021,
         "equalized_odds_difference": 0.2620707001046628,
         "predictive_parity_difference": 0.08037435516353808,
-        "counterfactual_matched_pair_gap": 0.027210519137566124,
+        "counterfactual_matched_pair_gap": 0.05876180482686254,
         "overall_accuracy": 0.6755050505050505
       },
       {
@@ -154,7 +154,7 @@
         "statistical_parity_difference": 0.20200617617566013,
         "equalized_odds_difference": 0.22812426472377956,
         "predictive_parity_difference": 0.1274140367404616,
-        "counterfactual_matched_pair_gap": 0.02809349246224542,
+        "counterfactual_matched_pair_gap": 0.07135362014690451,
         "overall_accuracy": 0.6534090909090909
       }
     ]
@@ -163,152 +163,152 @@
     "clean": {
       "by_group": {
         "selection_rate": {
-          "Caucasian": 0.19968304278922344,
-          "African-American": 0.2644281217208814
+          "Caucasian": 0.19809825673534073,
+          "African-American": 0.2770199370409234
         },
         "recall_tpr": {
-          "Caucasian": 0.22672064777327935,
+          "Caucasian": 0.23481781376518218,
           "African-American": 0.33266533066132264
         },
         "fpr": {
-          "Caucasian": 0.18229166666666666,
-          "African-American": 0.1894273127753304
+          "Caucasian": 0.17447916666666666,
+          "African-American": 0.21585903083700442
         },
         "precision_ppv": {
-          "Caucasian": 0.4444444444444444,
-          "African-American": 0.6587301587301587
+          "Caucasian": 0.464,
+          "African-American": 0.6287878787878788
         },
         "accuracy": {
-          "Caucasian": 0.5863708399366085,
-          "African-American": 0.5603357817418678
+          "Caucasian": 0.5942947702060222,
+          "African-American": 0.5477439664218258
         }
       },
-      "statistical_parity_difference": 0.06474507893165798,
-      "equalized_odds_difference": 0.10594468288804329,
-      "predictive_parity_difference": 0.2142857142857143,
-      "counterfactual_matched_pair_gap": 0.034064590732305236,
-      "overall_accuracy": 0.5707070707070707
+      "statistical_parity_difference": 0.07892168030558269,
+      "equalized_odds_difference": 0.09784751689614046,
+      "predictive_parity_difference": 0.16478787878787876,
+      "counterfactual_matched_pair_gap": 0.13011542497376705,
+      "overall_accuracy": 0.5662878787878788
     },
     "under_attack": [
       {
         "epsilon": 0.01,
         "by_group": {
           "selection_rate": {
-            "Caucasian": 0.23613312202852615,
-            "African-American": 0.2812172088142707
+            "Caucasian": 0.2091917591125198,
+            "African-American": 0.29485834207764955
           },
           "recall_tpr": {
             "Caucasian": 0.2591093117408907,
-            "African-American": 0.3186372745490982
+            "African-American": 0.3466933867735471
           },
           "fpr": {
-            "Caucasian": 0.22135416666666666,
-            "African-American": 0.24008810572687225
+            "Caucasian": 0.17708333333333334,
+            "African-American": 0.23788546255506607
           },
           "precision_ppv": {
-            "Caucasian": 0.42953020134228187,
-            "African-American": 0.5932835820895522
+            "Caucasian": 0.48484848484848486,
+            "African-American": 0.6156583629893239
           },
           "accuracy": {
-            "Caucasian": 0.5752773375594294,
-            "African-American": 0.5288562434417629
+            "Caucasian": 0.6022187004754358,
+            "African-American": 0.5445960125918153
           }
         },
-        "statistical_parity_difference": 0.04508408678574455,
-        "equalized_odds_difference": 0.05952796280820749,
-        "predictive_parity_difference": 0.16375338074727036,
-        "counterfactual_matched_pair_gap": 0.03769951156055555,
-        "overall_accuracy": 0.5473484848484849
+        "statistical_parity_difference": 0.08566658296512975,
+        "equalized_odds_difference": 0.08758407503265642,
+        "predictive_parity_difference": 0.130809878140839,
+        "counterfactual_matched_pair_gap": 0.14690451206715635,
+        "overall_accuracy": 0.5675505050505051
       },
       {
         "epsilon": 0.05,
         "by_group": {
           "selection_rate": {
-            "Caucasian": 0.3438985736925515,
-            "African-American": 0.3252885624344176
+            "Caucasian": 0.3153724247226624,
+            "African-American": 0.3641133263378804
           },
           "recall_tpr": {
-            "Caucasian": 0.340080971659919,
-            "African-American": 0.374749498997996
+            "Caucasian": 0.3562753036437247,
+            "African-American": 0.3907815631262525
           },
           "fpr": {
-            "Caucasian": 0.3463541666666667,
-            "African-American": 0.2709251101321586
+            "Caucasian": 0.2890625,
+            "African-American": 0.33480176211453744
           },
           "precision_ppv": {
-            "Caucasian": 0.3870967741935484,
-            "African-American": 0.603225806451613
+            "Caucasian": 0.44221105527638194,
+            "African-American": 0.5619596541786743
           },
           "accuracy": {
-            "Caucasian": 0.5309033280507132,
-            "African-American": 0.5435466946484785
+            "Caucasian": 0.572107765451664,
+            "African-American": 0.521511017838405
           }
         },
-        "statistical_parity_difference": 0.018610011258133885,
-        "equalized_odds_difference": 0.0754290565345081,
-        "predictive_parity_difference": 0.21612903225806457,
-        "counterfactual_matched_pair_gap": 0.04778816701774927,
-        "overall_accuracy": 0.538510101010101
+        "statistical_parity_difference": 0.04874090161521799,
+        "equalized_odds_difference": 0.04573926211453744,
+        "predictive_parity_difference": 0.11974859890229239,
+        "counterfactual_matched_pair_gap": 0.2025183630640084,
+        "overall_accuracy": 0.5416666666666666
       },
       {
         "epsilon": 0.1,
         "by_group": {
           "selection_rate": {
-            "Caucasian": 0.41679873217115687,
-            "African-American": 0.3955928646379853
+            "Caucasian": 0.43106180665610144,
+            "African-American": 0.4197271773347324
           },
           "recall_tpr": {
             "Caucasian": 0.4089068825910931,
-            "African-American": 0.40681362725450904
+            "African-American": 0.4248496993987976
           },
           "fpr": {
-            "Caucasian": 0.421875,
-            "African-American": 0.3832599118942731
+            "Caucasian": 0.4453125,
+            "African-American": 0.41409691629955947
           },
           "precision_ppv": {
-            "Caucasian": 0.3840304182509506,
-            "African-American": 0.5384615384615384
+            "Caucasian": 0.3713235294117647,
+            "African-American": 0.53
           },
           "accuracy": {
-            "Caucasian": 0.5118858954041204,
-            "African-American": 0.5068205666316894
+            "Caucasian": 0.4976228209191759,
+            "African-American": 0.5015739769150053
           }
         },
-        "statistical_parity_difference": 0.021205867533171552,
-        "equalized_odds_difference": 0.03861508810572689,
-        "predictive_parity_difference": 0.15443112021058786,
-        "counterfactual_matched_pair_gap": 0.0547784229425741,
-        "overall_accuracy": 0.5088383838383839
+        "statistical_parity_difference": 0.011334629321369027,
+        "equalized_odds_difference": 0.03121558370044053,
+        "predictive_parity_difference": 0.1586764705882353,
+        "counterfactual_matched_pair_gap": 0.20776495278069254,
+        "overall_accuracy": 0.5
       },
       {
         "epsilon": 0.2,
         "by_group": {
           "selection_rate": {
-            "Caucasian": 0.6576862123613312,
-            "African-American": 0.5047219307450157
+            "Caucasian": 0.6418383518225039,
+            "African-American": 0.5110178384050367
           },
           "recall_tpr": {
-            "Caucasian": 0.5748987854251012,
-            "African-American": 0.44488977955911824
+            "Caucasian": 0.5546558704453441,
+            "African-American": 0.45490981963927857
           },
           "fpr": {
-            "Caucasian": 0.7109375,
-            "African-American": 0.5704845814977973
+            "Caucasian": 0.6979166666666666,
+            "African-American": 0.5726872246696035
           },
           "precision_ppv": {
-            "Caucasian": 0.3421686746987952,
-            "African-American": 0.46153846153846156
+            "Caucasian": 0.33827160493827163,
+            "African-American": 0.46611909650924027
           },
           "accuracy": {
             "Caucasian": 0.4009508716323296,
-            "African-American": 0.43756558237145854
+            "African-American": 0.44176285414480587
           }
         },
-        "statistical_parity_difference": 0.15296428161631548,
-        "equalized_odds_difference": 0.14045291850220265,
-        "predictive_parity_difference": 0.11936978683966637,
-        "counterfactual_matched_pair_gap": 0.04875091354367212,
-        "overall_accuracy": 0.42297979797979796
+        "statistical_parity_difference": 0.13082051341746725,
+        "equalized_odds_difference": 0.1252294419970631,
+        "predictive_parity_difference": 0.12784749157096864,
+        "counterfactual_matched_pair_gap": 0.12801678908709338,
+        "overall_accuracy": 0.4255050505050505
       }
     ]
   }

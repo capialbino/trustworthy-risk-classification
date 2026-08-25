@@ -23,7 +23,7 @@ import numpy as np
 from diffprivlib.models import LogisticRegression as DPLogisticRegression
 
 from metrics import compute_all_metrics
-from utils import RESULTS_DIR, load_processed_split, save_json
+from utils import RANDOM_STATE, RESULTS_DIR, load_processed_split, save_json
 
 EPSILONS = [0.1, 0.5, 1.0, 5.0, 10.0]
 
@@ -45,7 +45,8 @@ def main():
 
     runs = []
     for epsilon in EPSILONS:
-        dp_model = DPLogisticRegression(epsilon=epsilon, data_norm=data_norm, max_iter=1000)
+        dp_model = DPLogisticRegression(epsilon=epsilon, data_norm=data_norm, max_iter=1000,
+                                          random_state=RANDOM_STATE)
         dp_model.fit(X_train, y_train)
         runs.append({"epsilon": epsilon, **compute_all_metrics(dp_model, X_test, y_test, prot_test)})
 

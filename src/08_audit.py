@@ -26,15 +26,18 @@ def try_load(path):
 def summarize_fairness(data) -> str:
     if data is None:
         return "Not run."
-    b, m = data["baseline"], data["mitigated"]
-    return (
-        f"Baseline equalized-odds difference {b['equalized_odds_difference']:.3f} "
-        f"(statistical parity diff {b['statistical_parity_difference']:.3f}, "
-        f"predictive parity diff {b['predictive_parity_difference']:.3f}) -> after "
-        f"{data['mitigation']}, equalized-odds difference {m['equalized_odds_difference']:.3f}. "
-        f"Counterfactual matched-pair gap: {b['counterfactual_matched_pair_gap']:.3f} -> "
-        f"{m['counterfactual_matched_pair_gap']:.3f}."
-    )
+    b = data["baseline"]
+    lines = [f"Baseline equalized-odds difference {b['equalized_odds_difference']:.3f} "
+             f"(statistical parity diff {b['statistical_parity_difference']:.3f}, "
+             f"predictive parity diff {b['predictive_parity_difference']:.3f}, accuracy "
+             f"{b['overall_accuracy']:.3f})."]
+    for key, method_desc in [("preprocessing", "Pre-processing (reweighing)"),
+                              ("inprocessing", "In-processing (ExponentiatedGradient)"),
+                              ("postprocessing", "Post-processing (ThresholdOptimizer)")]:
+        m = data[key]
+        lines.append(f"{method_desc}: equalized-odds diff {m['equalized_odds_difference']:.3f}, "
+                     f"accuracy {m['overall_accuracy']:.3f}.")
+    return " ".join(lines)
 
 
 def summarize_explainability(shap_data, argumentation_data) -> str:
@@ -85,19 +88,19 @@ def build_altai_summary(model: str) -> dict:
         "model": model,
         "altai_requirements": {
             "2_technical_robustness_and_safety": {
-                "pipeline_stage": "robustness.py",
+                "pipeline_stage": "06_robustness.py",
                 "finding": summarize_robustness(robustness_data),
             },
             "3_privacy_and_data_governance": {
-                "pipeline_stage": "privacy_dp.py",
+                "pipeline_stage": "07_privacy_dp.py",
                 "finding": summarize_privacy(privacy_data),
             },
             "4_transparency": {
-                "pipeline_stage": "explain_shap.py, explain_argumentation.py",
+                "pipeline_stage": "04_explain_shap.py, 05_explain_argumentation.py",
                 "finding": summarize_explainability(shap_data, arg_data),
             },
             "5_diversity_non_discrimination_and_fairness": {
-                "pipeline_stage": "fairness.py",
+                "pipeline_stage": "03_fairness.py",
                 "finding": summarize_fairness(fairness_data),
             },
             "7_accountability": {
@@ -112,6 +115,10 @@ def build_altai_summary(model: str) -> dict:
         "limitations": [
             "Counterfactual fairness uses a nearest-neighbor matched-pair proxy, not a "
             "causal model (out of scope for the project timeframe).",
+            "Three mitigation methods (one per AEQUITAS Fair-by-Design category: "
+            "pre/in/post-processing) are compared in 03_fairness.py, but only the "
+            "in-processing model is carried forward into the robustness and privacy "
+            "stages -- extending those to all three was scoped out given the timeframe.",
             "Robustness evaluation of the fairness-mitigated model uses a linear substitute "
             "for gradient computation (ExponentiatedGradient has no single differentiable "
             "decision function); degradation is still measured on the real mitigated model.",

@@ -23,6 +23,8 @@ from sklearn.metrics import accuracy_score, precision_score, recall_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
+from utils import RANDOM_STATE
+
 GROUP_LABEL = {0: "Caucasian", 1: "African-American"}
 
 
@@ -44,31 +46,36 @@ def group_metric_frame(y_true, y_pred, sensitive) -> MetricFrame:
 def model_predict(model, X, protected) -> np.ndarray:
     """Hard predictions for any of: a plain sklearn estimator, Fairlearn's
     ExponentiatedGradient (in-processing), or Fairlearn's ThresholdOptimizer
-    (post-processing) -- the last of these needs sensitive_features at
-    *predict* time too (that's how per-group thresholds get applied), which
-    the other two don't accept as a predict() argument at all. Detecting
-    this via the predict signature keeps every caller (compute_all_metrics,
-    robustness.py, privacy_dp.py) agnostic of which mitigation produced the
-    model.
+    (post-processing). The latter two need sensitive_features at *predict*
+    time too (that's how per-group thresholds get applied), which a plain
+    sklearn estimator doesn't accept as a predict() argument at all, and
+    both sample randomly from a mixture/threshold-flip unless given a fixed
+    random_state -- without it, results/*.json would differ on every run.
+    Detecting both via the predict signature keeps every caller
+    (compute_all_metrics, robustness.py, privacy_dp.py) agnostic of which
+    mitigation produced the model.
     """
-    if "sensitive_features" in inspect.signature(model.predict).parameters:
-        return model.predict(X, sensitive_features=protected)
-    return model.predict(X)
+    params = inspect.signature(model.predict).parameters
+    kwargs = {}
+    if "sensitive_features" in params:
+        kwargs["sensitive_features"] = protected
+    if "random_state" in params:
+        kwargs["random_state"] = RANDOM_STATE
+    return model.predict(X, **kwargs)
 
 
 def predict_proba_positive(model, X, protected) -> np.ndarray:
-    """P(y=1) for a plain sklearn estimator, a Fairlearn ExponentiatedGradient
-    reduction (probabilities via the semi-internal but stable _pmf_predict
-    method), or a Fairlearn ThresholdOptimizer, which exposes neither and
-    falls back to its hard 0/1 decision -- the counterfactual gap below is
-    then a gap in decisions rather than probabilities, which is still a
-    meaningful (if coarser) quantity.
+    """P(y=1) for a plain sklearn estimator, or a Fairlearn
+    ExponentiatedGradient reduction (probabilities via the semi-internal but
+    stable _pmf_predict method). Not used for ThresholdOptimizer, which
+    exposes neither -- see counterfactual_gap for why that model needs a
+    different (but comparable) treatment rather than a fallback here.
     """
     if hasattr(model, "predict_proba"):
         return model.predict_proba(X)[:, 1]
-    if hasattr(model, "_pmf_predict"):
-        return model._pmf_predict(X)[:, 1]
-    return model_predict(model, X, protected).astype(float)
+    params = inspect.signature(model._pmf_predict).parameters
+    kwargs = {"sensitive_features": protected} if "sensitive_features" in params else {}
+    return model._pmf_predict(X, **kwargs)[:, 1]
 
 
 def counterfactual_gap(model, X, protected) -> float:
@@ -78,11 +85,14 @@ def counterfactual_gap(model, X, protected) -> float:
     model of how the protected attribute generates the other features --
     out of scope for this project's timeframe. As a practical stand-in: for
     each individual, find their nearest neighbor (on non-protected features)
-    in the *other* racial group, and measure the average absolute gap in
-    predicted probability between matched pairs. Large gaps indicate the
-    model treats otherwise-similar individuals differently depending on
-    (features correlated with) race, even though race itself is never a
-    model input.
+    in the *other* racial group, and measure how often the matched pair gets
+    a *different hard decision* -- a counterfactual flip rate. Always uses
+    hard predictions (not predict_proba) even for models that do expose a
+    continuous score: ThresholdOptimizer has no meaningful continuous score
+    at all (post-processing IS the threshold, so its output is inherently a
+    0/1 decision), and mixing a continuous-probability gap for some models
+    with a discrete-decision gap for others would put them on different,
+    non-comparable scales in the same report.
     """
     scaled = StandardScaler().fit_transform(X)
     group1_idx = np.where(protected.values == 1)[0]
@@ -92,8 +102,8 @@ def counterfactual_gap(model, X, protected) -> float:
     _, nn_in_0 = nn0.kneighbors(scaled[group1_idx])
     matched_0 = group0_idx[nn_in_0.flatten()]
 
-    probs = predict_proba_positive(model, X, protected)
-    gaps = np.abs(probs[group1_idx] - probs[matched_0])
+    preds = model_predict(model, X, protected).astype(float)
+    gaps = np.abs(preds[group1_idx] - preds[matched_0])
     return float(gaps.mean())
 
 
