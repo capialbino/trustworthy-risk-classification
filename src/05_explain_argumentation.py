@@ -2,18 +2,29 @@
 abstract argumentation framework (AF).
 
 Usage:
-    python 04_explain_shap.py --model logreg   # must run first, see below
-    python 05_explain_argumentation.py [--model logreg|rf] [--n-examples 5]
+    python 04_explain_shap.py --model logreg --stage baseline   # must run first, see below
+    python 05_explain_argumentation.py [--model logreg|rf] [--stage baseline|preprocessing|inprocessing|postprocessing]
+    # omit --model / --stage to pick from a menu
 
 Reads the SHAP attributions already computed and saved by 04_explain_shap.py
-(results/explain_shap/<model>_examples.json) and layers Dung's grounded
-semantics on top of them: each feature's SHAP value becomes one argument
-for HIGH_RISK or LOW_RISK, arguments attack same-strength-or-weaker
+(results/explain_shap/<model>_<stage>_examples.json) and layers Dung's
+grounded semantics on top of them: each feature's SHAP value becomes one
+argument for HIGH_RISK or LOW_RISK, arguments attack same-strength-or-weaker
 arguments for the opposite conclusion (a standard weighted-argumentation
 defeat rule: a stronger piece of evidence defeats a strictly weaker,
 conflicting one), and the grounded extension is computed with the textbook
 iterative procedure: repeatedly accept every argument with no surviving
 attacker, and discard whatever it attacks.
+
+Running this across all 4 stages for the same model lets you check whether
+a fairness mitigation actually changes *which* argument wins for a given
+individual, not just whether it improves the group-fairness numbers in
+03_fairness.py -- e.g. for one African-American, age=22, priors_count=0
+example, DIR (preprocessing) flips the justified argument from `age` (HIGH_RISK)
+to `priors_count` (LOW_RISK); ExponentiatedGradient (inprocessing) changes the
+predicted_label itself; ThresholdOptimizer (postprocessing) leaves every
+argument identical to baseline (see 04_explain_shap.py's docstring for why)
+and only the model's actual decision differs.
 
 Reusing SHAP's attributions (rather than recomputing coefficient x value by
 hand, as an earlier version of this script did) is what makes this
@@ -36,7 +47,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 
-from utils import RESULTS_DIR, load_json, save_json
+from utils import RESULTS_DIR, load_json, prompt_model_choice, prompt_stage_choice, save_json
 
 HIGH_RISK = "HIGH_RISK"
 LOW_RISK = "LOW_RISK"
@@ -122,7 +133,13 @@ def build_framework(feature_contributions: list[dict], min_strength: float = 1e-
     return framework
 
 
-def explain_prediction(feature_contributions: list[dict], predicted_proba: float) -> dict:
+def explain_prediction(feature_contributions: list[dict], predicted_label: int) -> dict:
+    """predicted_label must be the stage model's actual hard decision (from
+    metrics.py's model_predict, as saved by 04_explain_shap.py) -- not
+    re-derived from predicted_proba >= 0.5 here, since that threshold is
+    wrong for postprocessing (ThresholdOptimizer applies a *per-group*
+    threshold, not one global 0.5 cutoff).
+    """
     framework = build_framework(feature_contributions)
     justified = framework.grounded_extension()
     defeated = set(framework.arguments) - justified
@@ -133,7 +150,7 @@ def explain_prediction(feature_contributions: list[dict], predicted_proba: float
             for aid, a in framework.arguments.items() if aid in ids
         ), key=lambda d: -d["strength"])
 
-    predicted_claim = HIGH_RISK if predicted_proba >= 0.5 else LOW_RISK
+    predicted_claim = HIGH_RISK if predicted_label == 1 else LOW_RISK
     return {
         "predicted_claim": predicted_claim,
         "justified_arguments": describe(justified),
@@ -145,32 +162,41 @@ def explain_prediction(feature_contributions: list[dict], predicted_proba: float
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
+    parser.add_argument("--model", choices=["logreg", "rf"], default=None)
+    parser.add_argument("--stage", choices=["baseline", "preprocessing", "inprocessing", "postprocessing"],
+                         default=None)
     args = parser.parse_args()
+    if args.model is None:
+        args.model = prompt_model_choice()
+    if args.stage is None:
+        args.stage = prompt_stage_choice()
 
-    shap_path = RESULTS_DIR / "explain_shap" / f"{args.model}_examples.json"
+    shap_path = RESULTS_DIR / "explain_shap" / f"{args.model}_{args.stage}_examples.json"
     try:
         shap_data = load_json(shap_path)
     except FileNotFoundError:
         raise SystemExit(
-            f"{shap_path} not found -- run `python 04_explain_shap.py --model {args.model}` first."
+            f"{shap_path} not found -- run "
+            f"`python 04_explain_shap.py --model {args.model} --stage {args.stage}` first."
         )
 
     examples = []
     for ex in shap_data["examples"]:
-        explanation = explain_prediction(ex["feature_contributions"], ex["predicted_proba"])
+        explanation = explain_prediction(ex["feature_contributions"], ex["predicted_label"])
         examples.append({
             "index": ex["index"],
             "true_label": ex["true_label"],
             "race": ex["race"],
+            "predicted_proba": ex["predicted_proba"],
             **explanation,
         })
 
     save_json(
-        {"model": args.model, "examples": examples},
-        RESULTS_DIR / "explain_argumentation" / f"{args.model}_examples.json",
+        {"model": args.model, "stage": args.stage, "examples": examples},
+        RESULTS_DIR / "explain_argumentation" / f"{args.model}_{args.stage}_examples.json",
     )
-    print(f"Saved argumentation explanations for {len(examples)} examples to results/explain_argumentation/")
+    print(f"[{args.model}/{args.stage}] Saved argumentation explanations for {len(examples)} examples "
+          f"to results/explain_argumentation/")
 
 
 if __name__ == "__main__":

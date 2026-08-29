@@ -1,7 +1,7 @@
 """Stage 2: train an unconstrained baseline classifier.
 
 Usage:
-    python 02_train_baseline.py [--model logreg|rf]
+    python 02_train_baseline.py [--model logreg|rf]   # omit --model to pick from a menu
 
 No fairness, robustness, or privacy constraints -- this is the reference
 point every later pillar compares against. Saves the fitted model to
@@ -12,7 +12,7 @@ import argparse
 
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 
-from utils import RESULTS_DIR, get_model, load_processed_split, save_json, save_model
+from utils import RESULTS_DIR, get_model, load_processed_split, prompt_model_choice, save_json, save_model
 
 
 def evaluate(model, X, y) -> dict:
@@ -29,8 +29,10 @@ def evaluate(model, X, y) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
+    parser.add_argument("--model", choices=["logreg", "rf"], default=None)
     args = parser.parse_args()
+    if args.model is None:
+        args.model = prompt_model_choice()
 
     X_train, y_train, _ = load_processed_split("train")
     X_test, y_test, _ = load_processed_split("test")

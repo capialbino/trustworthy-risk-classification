@@ -1,0 +1,281 @@
+{
+  "model": "rf",
+  "stage": "inprocessing",
+  "examples": [
+    {
+      "index": 0,
+      "true_label": 1,
+      "race": "African-American",
+      "predicted_proba": 0.0,
+      "predicted_claim": "LOW_RISK",
+      "justified_arguments": [
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.11122884002827504
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.00535918269609283
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0030778444057739307
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.002263498273096047
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 1.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0019054470862022298
+        }
+      ],
+      "defeated_arguments": [
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.012380486534429452
+        },
+        {
+          "feature": "age",
+          "value": 22.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.004023930145812074
+        }
+      ],
+      "n_arguments": 7,
+      "n_attacks": 10
+    },
+    {
+      "index": 1,
+      "true_label": 1,
+      "race": "Caucasian",
+      "predicted_proba": 1.0000000000000013,
+      "predicted_claim": "HIGH_RISK",
+      "justified_arguments": [
+        {
+          "feature": "priors_count",
+          "value": 3.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.07847009301519164
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.004867044983152482
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.0016556423195288516
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.001463104183693531
+        }
+      ],
+      "defeated_arguments": [
+        {
+          "feature": "age",
+          "value": 33.0,
+          "claim": "LOW_RISK",
+          "strength": 0.01072590893048755
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.005752197229484181
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.003427043397587113
+        }
+      ],
+      "n_arguments": 7,
+      "n_attacks": 12
+    },
+    {
+      "index": 2,
+      "true_label": 1,
+      "race": "African-American",
+      "predicted_proba": 0.0,
+      "predicted_claim": "LOW_RISK",
+      "justified_arguments": [
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.11584495287854679
+        },
+        {
+          "feature": "age",
+          "value": 24.0,
+          "claim": "LOW_RISK",
+          "strength": 0.015925408400220817
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 1.0,
+          "claim": "LOW_RISK",
+          "strength": 0.008399615268103844
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0035181387830652967
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0019187979810521938
+        }
+      ],
+      "defeated_arguments": [
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.01164374047451048
+        }
+      ],
+      "n_arguments": 6,
+      "n_attacks": 5
+    },
+    {
+      "index": 3,
+      "true_label": 0,
+      "race": "Caucasian",
+      "predicted_proba": 0.0,
+      "predicted_claim": "LOW_RISK",
+      "justified_arguments": [
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.10451903774063794
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.005498212229913407
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0031887836637571353
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0022725193652149756
+        }
+      ],
+      "defeated_arguments": [
+        {
+          "feature": "age",
+          "value": 21.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.025991159968218654
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.011971141904804767
+        }
+      ],
+      "n_arguments": 6,
+      "n_attacks": 8
+    },
+    {
+      "index": 4,
+      "true_label": 0,
+      "race": "African-American",
+      "predicted_proba": 0.16416621316244803,
+      "predicted_claim": "LOW_RISK",
+      "justified_arguments": [
+        {
+          "feature": "age",
+          "value": 55.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.014287296110061333
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 0.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.005002946947837472
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "claim": "HIGH_RISK",
+          "strength": 0.0010338673896330875
+        }
+      ],
+      "defeated_arguments": [
+        {
+          "feature": "sex_Male",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.013303317299306911
+        },
+        {
+          "feature": "priors_count",
+          "value": 1.0,
+          "claim": "LOW_RISK",
+          "strength": 0.012823837776909385
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.002561673614036408
+        },
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 1.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0021561156385359937
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0014054794037974716
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "claim": "LOW_RISK",
+          "strength": 0.0013843377392004186
+        }
+      ],
+      "n_arguments": 9,
+      "n_attacks": 18
+    }
+  ]
+}

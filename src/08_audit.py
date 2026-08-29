@@ -1,7 +1,7 @@
 """Stage 7: aggregate every pillar's results into an ALTAI-style summary.
 
 Usage:
-    python 08_audit.py [--model logreg]
+    python 08_audit.py [--model logreg|rf]   # omit --model to pick from a menu
 
 Reads the JSON outputs already written by the other stages and formats them
 against the EU's Assessment List for Trustworthy AI (ALTAI) requirements
@@ -13,7 +13,7 @@ pipeline while iterating.
 
 import argparse
 
-from utils import RESULTS_DIR, load_json, save_json
+from utils import RESULTS_DIR, load_json, prompt_model_choice, save_json
 
 
 def try_load(path):
@@ -144,8 +144,10 @@ def render_markdown(summary: dict) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
+    parser.add_argument("--model", choices=["logreg", "rf"], default=None)
     args = parser.parse_args()
+    if args.model is None:
+        args.model = prompt_model_choice()
 
     summary = build_altai_summary(args.model)
     save_json(summary, RESULTS_DIR / "audit" / f"{args.model}_altai_summary.json")

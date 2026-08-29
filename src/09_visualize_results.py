@@ -24,7 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from utils import RESULTS_DIR, load_json
+from utils import RESULTS_DIR, STAGE_CHOICES, STAGE_LABEL, load_json
 
 # Colors from the project's validated categorical palette (light mode):
 # fixed roles, reused consistently across every figure so "blue" always
@@ -149,38 +149,34 @@ def fig_robustness_curves(data, model: str) -> tuple[str, str] | None:
         return None
     attack_name = data.get("attack", "FGSM")
     eps = [0.0] + data["epsilons"]
-    base_acc = [data["baseline"]["clean"]["overall_accuracy"]] + \
-        [r["overall_accuracy"] for r in data["baseline"]["under_attack"]]
-    mit_acc = [data["mitigated"]["clean"]["overall_accuracy"]] + \
-        [r["overall_accuracy"] for r in data["mitigated"]["under_attack"]]
+    conditions = [(k, l, c) for k, l, c in FAIRNESS_CONDITIONS if k in data]
 
-    fig, ax = plt.subplots(figsize=(5.5, 4))
-    ax.plot(eps, base_acc, marker="o", color=BLUE, linewidth=2, label="Baseline")
-    ax.plot(eps, mit_acc, marker="o", color=ORANGE, linewidth=2, label="Mitigated")
+    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    for key, label, color in conditions:
+        acc = [data[key]["clean"]["overall_accuracy"]] + \
+            [r["overall_accuracy"] for r in data[key]["under_attack"]]
+        ax.plot(eps, acc, marker="o", color=color, linewidth=2, label=label.replace("\n", " "))
     ax.set_xlabel(f"{attack_name} perturbation budget (epsilon)")
     ax.set_ylabel("Accuracy")
     ax.set_title("Robustness: accuracy under adversarial perturbation")
     ax.grid(linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
     acc_name = savefig(fig, f"robustness_accuracy_{model}.png")
 
-    base_eq = [data["baseline"]["clean"]["equalized_odds_difference"]] + \
-        [r["equalized_odds_difference"] for r in data["baseline"]["under_attack"]]
-    mit_eq = [data["mitigated"]["clean"]["equalized_odds_difference"]] + \
-        [r["equalized_odds_difference"] for r in data["mitigated"]["under_attack"]]
-
-    fig, ax = plt.subplots(figsize=(5.5, 4))
-    ax.plot(eps, base_eq, marker="o", color=BLUE, linewidth=2, label="Baseline")
-    ax.plot(eps, mit_eq, marker="o", color=ORANGE, linewidth=2, label="Mitigated")
+    fig, ax = plt.subplots(figsize=(6.5, 4.5))
+    for key, label, color in conditions:
+        eq = [data[key]["clean"]["equalized_odds_difference"]] + \
+            [r["equalized_odds_difference"] for r in data[key]["under_attack"]]
+        ax.plot(eps, eq, marker="o", color=color, linewidth=2, label=label.replace("\n", " "))
     ax.set_xlabel(f"{attack_name} perturbation budget (epsilon)")
     ax.set_ylabel("Equalized-odds difference")
     ax.set_title("Robustness: fairness under adversarial perturbation")
     ax.grid(linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
     eq_name = savefig(fig, f"robustness_fairness_{model}.png")
@@ -229,7 +225,7 @@ def fig_privacy_curves(data, baseline_accuracy: float | None, model: str) -> tup
     return utility_name, subgroup_name
 
 
-def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | None:
+def fig_explanations_comparison(shap_data, arg_data, model: str, stage: str, n=3) -> str | None:
     if shap_data is None or arg_data is None:
         return None
     n = min(n, len(shap_data["examples"]), len(arg_data["examples"]))
@@ -241,6 +237,16 @@ def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | N
         shap_ex = shap_data["examples"][i]
         arg_ex = arg_data["examples"][i]
 
+        # base_value/shap_value are additive only in logit space (sigmoid is
+        # nonlinear, so per-bar "probability contributions" would be
+        # mathematically wrong -- see 09_visualize_results.py history).
+        # Bars stay in logit units; the actual probabilities these resolve
+        # to are shown as text instead, computed correctly (base rate via
+        # sigmoid of the true base_value, final via the model's own
+        # predict_proba -- not by summing bars).
+        base_rate = 1 / (1 + np.exp(-shap_ex["base_value"]))
+        prob_note = f"P(base)={base_rate:.0%} -> P(HIGH_RISK)={shap_ex['predicted_proba']:.0%}"
+
         # Left: SHAP, top 6 by magnitude, diverging blue (toward class 0) / red (toward class 1)
         contribs = shap_ex["feature_contributions"][:6]
         feats = [c["feature"] for c in contribs][::-1]
@@ -249,7 +255,7 @@ def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | N
         ax = axes[i, 0]
         ax.barh(feats, vals, color=colors)
         ax.axvline(0, color=AXIS, linewidth=1)
-        ax.set_title(f"Example {i+1} ({shap_ex['race']}) -- SHAP", fontsize=9)
+        ax.set_title(f"Example {i+1} ({shap_ex['race']}) -- SHAP [{stage}] (logit units)\n{prob_note}", fontsize=9)
         ax.tick_params(labelsize=8)
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
@@ -267,8 +273,8 @@ def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | N
         for bar, a in zip(bars, alphas):
             bar.set_alpha(a)
         ax2.axvline(0, color=AXIS, linewidth=1)
-        ax2.set_title(f"Example {i+1} ({arg_ex['race']}) -- Argumentation "
-                       f"(faded = defeated)", fontsize=9)
+        ax2.set_title(f"Example {i+1} ({arg_ex['race']}) -- Argumentation [{stage}] "
+                       f"(faded = defeated)\n{prob_note}", fontsize=9)
         ax2.tick_params(labelsize=8)
         for spine in ("top", "right"):
             ax2.spines[spine].set_visible(False)
@@ -276,7 +282,7 @@ def fig_explanations_comparison(shap_data, arg_data, model: str, n=3) -> str | N
     fig.suptitle("SHAP vs. Dung grounded-semantics explanations, same predictions "
                   "(red = pushes toward HIGH_RISK, blue = toward LOW_RISK)", fontsize=10, y=1.0)
     fig.tight_layout()
-    return savefig(fig, f"explanations_comparison_{model}.png")
+    return savefig(fig, f"explanations_comparison_{model}_{stage}.png")
 
 
 METRIC_TABLE_COLS = [
@@ -364,12 +370,14 @@ def render_model_section(model: str, figs: dict, fairness_data, robustness_data,
         if robustness_data.get("test_subsample_size"):
             note = (f" <span class='caption'>({attack}, {robustness_data['test_subsample_size']}"
                      f"-row subsample -- not the full test set, see 06_robustness.py)</span>")
-        robustness_table = metrics_table_html([
-            ("Baseline, clean", robustness_data["baseline"]["clean"]),
-            (f"Baseline, {attack} eps={eps}", robustness_data["baseline"]["under_attack"][-1]),
-            ("Mitigated, clean", robustness_data["mitigated"]["clean"]),
-            (f"Mitigated, {attack} eps={eps}", robustness_data["mitigated"]["under_attack"][-1]),
-        ]) + note
+        rows = []
+        for key, label, _ in FAIRNESS_CONDITIONS:
+            if key not in robustness_data:
+                continue
+            clean_label = label.replace("\n", " ")
+            rows.append((f"{clean_label}, clean", robustness_data[key]["clean"]))
+            rows.append((f"{clean_label}, {attack} eps={eps}", robustness_data[key]["under_attack"][-1]))
+        robustness_table = metrics_table_html(rows) + note
 
     privacy_table = ""
     if privacy_data:
@@ -378,6 +386,7 @@ def render_model_section(model: str, figs: dict, fairness_data, robustness_data,
         ])
 
     return f"""
+<section class="model-section" data-model="{model}">
 <h2 id="{model}">{model}</h2>
 {model_headline(model, fairness_data, robustness_data)}
 
@@ -391,7 +400,12 @@ def render_model_section(model: str, figs: dict, fairness_data, robustness_data,
 {img(figs.get('dir_repair'), "priors_count distribution by race, before/after DIR repair")}
 
 <h3>Explainability -- SHAP vs. Dung argumentation</h3>
-{img(figs.get('explanations_comparison'), 'SHAP vs argumentation explanations')}
+{"".join(
+    f"<div class='stage-fig' data-stage='{stage}'>"
+    f"{img(figs.get('explanations_comparison', {}).get(stage), f'SHAP vs argumentation explanations ({stage})')}"
+    f"</div>"
+    for stage in STAGE_CHOICES
+)}
 
 <h3>Robustness</h3>
 <div class="row">
@@ -409,6 +423,7 @@ def render_model_section(model: str, figs: dict, fairness_data, robustness_data,
 
 <h3>ALTAI audit</h3>
 <p class="caption">See results/audit/{model}_altai_summary.md for the full qualitative writeup.</p>
+</section>
 """
 
 
@@ -443,17 +458,46 @@ def render_html(model_data: dict) -> str:
   table.metrics th:first-child, table.metrics td:first-child {{ text-align: left; }}
   table.metrics th {{ color: {SECONDARY_INK}; font-weight: 600; }}
   table.metrics tr:hover {{ background: {SURFACE}; }}
-  nav {{ position: sticky; top: 0; background: #f9f9f7; padding: .5rem 0; font-size: .9rem; }}
-  nav a {{ margin-right: 1rem; color: {BLUE}; text-decoration: none; }}
+  nav {{ position: sticky; top: 0; background: #f9f9f7; padding: .6rem 0; font-size: .95rem;
+        display: flex; align-items: center; gap: .6rem; }}
+  nav select {{ font-size: .95rem; padding: .3rem .5rem; border: 1px solid {AXIS}; border-radius: 6px;
+               background: {SURFACE}; color: {INK}; }}
 </style>
 </head>
 <body>
 <h1>Trustworthy risk classification -- results summary</h1>
 <p class="caption">Generated by src/09_visualize_results.py from results/*.json for every model
 with results available. Re-run any stage and re-run this script to refresh.</p>
-<nav>{"".join(f"<a href='#{m}'>{m}</a>" for m in model_data)}</nav>
+<nav>
+  <label for="model-select">Modello:</label>
+  <select id="model-select" onchange="showModel(this.value)">
+    {"".join(f'<option value="{m}">{m}</option>' for m in model_data)}
+    <option value="all">confronta entrambi</option>
+  </select>
+  <label for="stage-select">Spiegazioni (SHAP/argomentazione):</label>
+  <select id="stage-select" onchange="showStage(this.value)">
+    {"".join(f'<option value="{s}">{STAGE_LABEL[s]}</option>' for s in STAGE_CHOICES)}
+  </select>
+</nav>
+<p class="caption">Il menu "Modello" mostra/nasconde intere sezioni; il menu "Spiegazioni" cambia
+solo il grafico SHAP/argomentazione (baseline vs. le 3 mitigazioni di 03_fairness.py) dentro ogni
+sezione -- fairness/robustness/privacy restano sempre a confronto su tutti gli stage nelle tabelle.</p>
 {cross_model_headline(model_data)}
 {sections}
+<script>
+function showModel(sel) {{
+  document.querySelectorAll('.model-section').forEach(function(s) {{
+    s.style.display = (sel === 'all' || s.dataset.model === sel) ? '' : 'none';
+  }});
+}}
+function showStage(sel) {{
+  document.querySelectorAll('.stage-fig').forEach(function(s) {{
+    s.style.display = (s.dataset.stage === sel) ? '' : 'none';
+  }});
+}}
+showModel(document.getElementById('model-select').value);
+showStage(document.getElementById('stage-select').value);
+</script>
 </body>
 </html>
 """
@@ -461,8 +505,6 @@ with results available. Re-run any stage and re-run this script to refresh.</p>
 
 def load_model_data(model: str) -> dict:
     fairness_data = try_load(RESULTS_DIR / "fairness" / f"{model}.json")
-    shap_data = try_load(RESULTS_DIR / "explain_shap" / f"{model}_examples.json")
-    arg_data = try_load(RESULTS_DIR / "explain_argumentation" / f"{model}_examples.json")
     robustness_data = try_load(RESULTS_DIR / "robustness" / f"{model}.json")
     privacy_data = try_load(RESULTS_DIR / "privacy" / f"{model}.json")
     baseline_data = try_load(RESULTS_DIR / "baseline" / f"baseline_{model}.json")
@@ -474,7 +516,15 @@ def load_model_data(model: str) -> dict:
     # where the DIR transform actually runs; just picked up if present.
     dir_repair_path = FIGURES_DIR / f"dir_repair_priors_count_{model}.png"
     figs["dir_repair"] = dir_repair_path.name if dir_repair_path.exists() else None
-    figs["explanations_comparison"] = fig_explanations_comparison(shap_data, arg_data, model)
+
+    # One explanations figure per fairness stage (baseline + 3 mitigations),
+    # so the report can show whether a mitigation actually changes which
+    # feature SHAP/argumentation credit, not just the group-fairness numbers.
+    figs["explanations_comparison"] = {}
+    for stage in STAGE_CHOICES:
+        shap_data = try_load(RESULTS_DIR / "explain_shap" / f"{model}_{stage}_examples.json")
+        arg_data = try_load(RESULTS_DIR / "explain_argumentation" / f"{model}_{stage}_examples.json")
+        figs["explanations_comparison"][stage] = fig_explanations_comparison(shap_data, arg_data, model, stage)
 
     robustness_figs = fig_robustness_curves(robustness_data, model)
     if robustness_figs:

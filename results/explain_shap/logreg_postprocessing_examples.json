@@ -1,0 +1,282 @@
+{
+  "model": "logreg",
+  "stage": "postprocessing",
+  "is_surrogate": false,
+  "examples": [
+    {
+      "index": 0,
+      "true_label": 1,
+      "predicted_proba": 0.8760065949833233,
+      "predicted_label": 1,
+      "race": "African-American",
+      "base_value": -0.1835908719711834,
+      "feature_contributions": [
+        {
+          "feature": "age",
+          "value": 22.0,
+          "shap_value": 0.5769222806275491
+        },
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "shap_value": -0.4582229658003591
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 1.0,
+          "shap_value": 0.21542532022379163
+        },
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 0.0,
+          "shap_value": -0.07070250867975376
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "shap_value": 0.05198102707154132
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "shap_value": 0.05042403881597491
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "shap_value": -0.015303566366553369
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "shap_value": -0.0010117453411440625
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "shap_value": -0.00026675918550468674
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "true_label": 1,
+      "predicted_proba": 0.9992115384615387,
+      "predicted_label": 1,
+      "race": "Caucasian",
+      "base_value": -0.1835908719711834,
+      "feature_contributions": [
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 0.0,
+          "shap_value": -0.07070250867975376
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "shap_value": 0.05198102707154132
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 0.0,
+          "shap_value": -0.05053186523767952
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "shap_value": 0.05042403881597491
+        },
+        {
+          "feature": "age",
+          "value": 33.0,
+          "shap_value": 0.046751429591371935
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "shap_value": -0.015303566366553369
+        },
+        {
+          "feature": "priors_count",
+          "value": 3.0,
+          "shap_value": 0.010947306350179202
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "shap_value": -0.0010117453411440625
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "shap_value": -0.00026675918550468674
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "true_label": 1,
+      "predicted_proba": 0.8760065949833233,
+      "predicted_label": 1,
+      "race": "African-American",
+      "base_value": -0.1835908719711834,
+      "feature_contributions": [
+        {
+          "feature": "age",
+          "value": 24.0,
+          "shap_value": 0.4805275804391533
+        },
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "shap_value": -0.4582229658003591
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 1.0,
+          "shap_value": 0.21542532022379163
+        },
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 0.0,
+          "shap_value": -0.07070250867975376
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "shap_value": 0.05198102707154132
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "shap_value": 0.05042403881597491
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "shap_value": -0.015303566366553369
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "shap_value": -0.0010117453411440625
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "shap_value": -0.00026675918550468674
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "true_label": 0,
+      "predicted_proba": 1.0,
+      "predicted_label": 1,
+      "race": "Caucasian",
+      "base_value": -0.1835908719711834,
+      "feature_contributions": [
+        {
+          "feature": "age",
+          "value": 21.0,
+          "shap_value": 0.625119630721747
+        },
+        {
+          "feature": "priors_count",
+          "value": 0.0,
+          "shap_value": -0.4582229658003591
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 1.0,
+          "shap_value": 0.21542532022379163
+        },
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 0.0,
+          "shap_value": -0.07070250867975376
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "shap_value": 0.05198102707154132
+        },
+        {
+          "feature": "sex_Male",
+          "value": 1.0,
+          "shap_value": 0.05042403881597491
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "shap_value": -0.015303566366553369
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "shap_value": -0.0010117453411440625
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "shap_value": -0.00026675918550468674
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "true_label": 0,
+      "predicted_proba": 0.06416047209512407,
+      "predicted_label": 0,
+      "race": "African-American",
+      "base_value": -0.1835908719711834,
+      "feature_contributions": [
+        {
+          "feature": "age",
+          "value": 55.0,
+          "shap_value": -1.0135902724809824
+        },
+        {
+          "feature": "priors_count",
+          "value": 1.0,
+          "shap_value": -0.301832875083513
+        },
+        {
+          "feature": "age_cat_Greater than 45",
+          "value": 1.0,
+          "shap_value": 0.2659761040809785
+        },
+        {
+          "feature": "sex_Male",
+          "value": 0.0,
+          "shap_value": -0.24618795421917156
+        },
+        {
+          "feature": "c_charge_degree_M",
+          "value": 0.0,
+          "shap_value": 0.05198102707154132
+        },
+        {
+          "feature": "age_cat_Less than 25",
+          "value": 0.0,
+          "shap_value": -0.05053186523767952
+        },
+        {
+          "feature": "juv_other_count",
+          "value": 0.0,
+          "shap_value": -0.015303566366553369
+        },
+        {
+          "feature": "juv_misd_count",
+          "value": 0.0,
+          "shap_value": -0.0010117453411440625
+        },
+        {
+          "feature": "juv_fel_count",
+          "value": 0.0,
+          "shap_value": -0.00026675918550468674
+        }
+      ]
+    }
+  ]
+}

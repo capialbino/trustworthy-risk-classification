@@ -1,7 +1,7 @@
 """Stage 6: differentially private training with diffprivlib.
 
 Usage:
-    python 07_privacy_dp.py [--model logreg|rf]
+    python 07_privacy_dp.py [--model logreg|rf]   # omit --model to pick from a menu
 
 Trains diffprivlib's drop-in replacement for sklearn's LogisticRegression
 (objective perturbation) or RandomForestClassifier (differentially private
@@ -36,7 +36,7 @@ from diffprivlib.models import LogisticRegression as DPLogisticRegression
 from diffprivlib.models import RandomForestClassifier as DPRandomForestClassifier
 
 from metrics import compute_all_metrics
-from utils import RANDOM_STATE, RESULTS_DIR, load_processed_split, save_json
+from utils import RANDOM_STATE, RESULTS_DIR, load_processed_split, prompt_model_choice, save_json
 
 EPSILONS = [0.1, 0.5, 1.0, 5.0, 10.0]
 RF_EPSILONS = [0.1, 0.5, 1.0, 5.0, 10.0]
@@ -64,8 +64,10 @@ def train_dp_rf(epsilon, X_train, y_train):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
+    parser.add_argument("--model", choices=["logreg", "rf"], default=None)
     args = parser.parse_args()
+    if args.model is None:
+        args.model = prompt_model_choice()
     is_rf = args.model == "rf"
 
     X_train, y_train, prot_train = load_processed_split("train")

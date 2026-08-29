@@ -1,7 +1,7 @@
 """Stage 3: bias detection and mitigation.
 
 Usage:
-    python 03_fairness.py [--model logreg|rf]
+    python 03_fairness.py [--model logreg|rf]   # omit --model to pick from a menu
 
 Reproduces the group-fairness metrics documented by the AEQUITAS methodology
 (Calegari et al., EU Horizon project, https://aequitas-home.readthedocs.io) --
@@ -51,7 +51,15 @@ from fairlearn.postprocessing import ThresholdOptimizer
 from fairlearn.reductions import EqualizedOdds, ExponentiatedGradient
 
 from metrics import compute_all_metrics
-from utils import RESULTS_DIR, get_model, load_model, load_processed_split, save_json, save_model
+from utils import (
+    RESULTS_DIR,
+    get_model,
+    load_model,
+    load_processed_split,
+    prompt_model_choice,
+    save_json,
+    save_model,
+)
 
 NUMERIC_FEATURES = ["age", "priors_count", "juv_fel_count", "juv_misd_count", "juv_other_count"]
 
@@ -157,8 +165,10 @@ def plot_dir_repair(X_before: pd.DataFrame, X_after: pd.DataFrame, protected: pd
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["logreg", "rf"], default="logreg")
+    parser.add_argument("--model", choices=["logreg", "rf"], default=None)
     args = parser.parse_args()
+    if args.model is None:
+        args.model = prompt_model_choice()
 
     X_train, y_train, prot_train = load_processed_split("train")
     X_test, y_test, prot_test = load_processed_split("test")

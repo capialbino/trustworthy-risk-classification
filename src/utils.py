@@ -50,6 +50,58 @@ def load_processed_split(split: str) -> tuple[pd.DataFrame, pd.Series, pd.Series
     return X, y, protected
 
 
+MODEL_CHOICES = ["logreg", "rf"]
+
+
+def prompt_model_choice() -> str:
+    """Interactive menu asking which model (logreg|rf) this run applies to.
+
+    Used by every pipeline script's --model argument (default=None) when the
+    flag is omitted on the command line, instead of silently falling back to
+    one model -- added after a real mistake where a silent "logreg" default
+    made it easy to run a stage against the wrong model without noticing
+    (e.g. the file-collision bug where an RF run's unparameterized output
+    silently overwrote a logreg figure).
+    """
+    while True:
+        print("Quale modello?")
+        for i, name in enumerate(MODEL_CHOICES, start=1):
+            print(f"  {i}) {name}")
+        choice = input(f"> [1-{len(MODEL_CHOICES)}] ").strip().lower()
+        if choice in MODEL_CHOICES:
+            return choice
+        if choice.isdigit() and 1 <= int(choice) <= len(MODEL_CHOICES):
+            return MODEL_CHOICES[int(choice) - 1]
+        print("Scelta non valida, riprova.\n")
+
+
+STAGE_CHOICES = ["baseline", "preprocessing", "inprocessing", "postprocessing"]
+STAGE_LABEL = {
+    "baseline": "baseline (no mitigation)",
+    "preprocessing": "pre-processing (Disparate Impact Remover)",
+    "inprocessing": "in-processing (ExponentiatedGradient)",
+    "postprocessing": "post-processing (ThresholdOptimizer)",
+}
+
+
+def prompt_stage_choice() -> str:
+    """Interactive menu asking which fairness stage (baseline or one of the
+    3 mitigations from 03_fairness.py) this run applies to -- same rationale
+    as prompt_model_choice: silently defaulting to one stage made it too
+    easy to explain/attack/audit the wrong model without noticing.
+    """
+    while True:
+        print("Quale stage (baseline o mitigazione)?")
+        for i, name in enumerate(STAGE_CHOICES, start=1):
+            print(f"  {i}) {name} -- {STAGE_LABEL[name]}")
+        choice = input(f"> [1-{len(STAGE_CHOICES)}] ").strip().lower()
+        if choice in STAGE_CHOICES:
+            return choice
+        if choice.isdigit() and 1 <= int(choice) <= len(STAGE_CHOICES):
+            return STAGE_CHOICES[int(choice) - 1]
+        print("Scelta non valida, riprova.\n")
+
+
 def get_model(name: str):
     """Model factory. 'logreg' is the primary model used across all pillars;
     'rf' is included for the stretch-goal comparison since sklearn's

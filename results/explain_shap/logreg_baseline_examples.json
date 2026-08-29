@@ -1,10 +1,13 @@
 {
   "model": "logreg",
+  "stage": "baseline",
+  "is_surrogate": false,
   "examples": [
     {
       "index": 0,
       "true_label": 1,
       "predicted_proba": 0.5413191179044893,
+      "predicted_label": 1,
       "race": "African-American",
       "base_value": -0.1835908719711834,
       "feature_contributions": [
@@ -59,6 +62,7 @@
       "index": 1,
       "true_label": 1,
       "predicted_proba": 0.4597613303559452,
+      "predicted_label": 0,
       "race": "Caucasian",
       "base_value": -0.1835908719711834,
       "feature_contributions": [
@@ -113,6 +117,7 @@
       "index": 2,
       "true_label": 1,
       "predicted_proba": 0.5173079691595351,
+      "predicted_label": 1,
       "race": "African-American",
       "base_value": -0.1835908719711834,
       "feature_contributions": [
@@ -167,6 +172,7 @@
       "index": 3,
       "true_label": 0,
       "predicted_proba": 0.5532600780084325,
+      "predicted_label": 1,
       "race": "Caucasian",
       "base_value": -0.1835908719711834,
       "feature_contributions": [
@@ -221,6 +227,7 @@
       "index": 4,
       "true_label": 0,
       "predicted_proba": 0.18326839972724104,
+      "predicted_label": 0,
       "race": "African-American",
       "base_value": -0.1835908719711834,
       "feature_contributions": [
