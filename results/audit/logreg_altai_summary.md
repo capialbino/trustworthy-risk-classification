@@ -3,7 +3,7 @@
 ## 2. Technical Robustness And Safety
 *Pipeline stage(s): 06_robustness.py*
 
-At FGSM epsilon=0.2: baseline accuracy 0.676 -> 0.653 (equalized-odds diff 0.305 -> 0.228); mitigated accuracy 0.566 -> 0.426.
+Under FastGradientMethod at epsilon=0.2: baseline: accuracy 0.676 -> 0.653, equalized-odds 0.305 -> 0.228; preprocessing: accuracy 0.662 -> 0.626, equalized-odds 0.085 -> 0.035; inprocessing: accuracy 0.566 -> 0.426, equalized-odds 0.098 -> 0.125; postprocessing: accuracy 0.635 -> 0.601, equalized-odds 0.019 -> 0.204.
 
 ## 3. Privacy And Data Governance
 *Pipeline stage(s): 07_privacy_dp.py*
@@ -13,7 +13,7 @@ DP LogisticRegression across privacy budgets -- epsilon=0.1: accuracy=0.465, equ
 ## 4. Transparency
 *Pipeline stage(s): 04_explain_shap.py, 05_explain_argumentation.py*
 
-5 example predictions explained both ways: SHAP gives continuous per-feature attributions; the Dung grounded-semantics module gives a binary justified/defeated split (avg 4.6 justified arguments per example).
+Explanations available for 4/4 fairness stages (baseline, preprocessing, inprocessing, postprocessing). 5 baseline example predictions explained both ways: SHAP gives continuous per-feature attributions; the Dung grounded-semantics module gives a binary justified/defeated split (avg 4.4 justified arguments per example). Known limitation: the argumentation module's justified-argument claim is not guaranteed to match the model's actual predicted label -- grounded semantics resolves the strongest pairwise conflict, not the additive sum the underlying classifier actually thresholds on (a concrete divergence was found and verified under the pre-processing stage).
 
 ## 5. Diversity Non Discrimination And Fairness
 *Pipeline stage(s): 03_fairness.py*
@@ -27,6 +27,6 @@ Every stage is an independently re-runnable script with metrics/models persisted
 
 ## Known limitations
 - Counterfactual fairness uses a nearest-neighbor matched-pair proxy, not a causal model (out of scope for the project timeframe).
-- Three mitigation methods (one per AEQUITAS Fair-by-Design category: pre/in/post-processing) are compared in 03_fairness.py, but only the in-processing model is carried forward into the robustness and privacy stages -- extending those to all three was scoped out given the timeframe.
-- Robustness evaluation of the fairness-mitigated model uses a linear substitute for gradient computation (ExponentiatedGradient has no single differentiable decision function); degradation is still measured on the real mitigated model.
+- Explainability (04/05) and robustness (06) are evaluated against all 4 fairness stages (baseline plus the 3 mitigations); privacy (07) trains its own differentially private models independently and is not evaluated on top of the fairness-mitigated models -- combining DP training with a fairness mitigation was scoped out given the timeframe.
+- In-processing's substitute/transfer setup (explainability and robustness) uses ExponentiatedGradient's highest-weighted mixture component, an approximation of the real mixture; post-processing's substitute is the exact baseline model itself (ThresholdOptimizer with prefit=True never retrains it), so that one is not an approximation. Degradation/attributions are still evaluated against the real stage model's own predictions in both cases.
 - Only the African-American / Caucasian subgroup split is evaluated; other race categories in the raw COMPAS data were excluded to match the standard binary comparison used across the fairness literature on this dataset.

@@ -40,47 +40,88 @@ def summarize_fairness(data) -> str:
     return " ".join(lines)
 
 
-def summarize_explainability(shap_data, argumentation_data) -> str:
-    if shap_data is None or argumentation_data is None:
+EXPLAIN_STAGES = ["baseline", "preprocessing", "inprocessing", "postprocessing"]
+
+
+def summarize_explainability(model: str) -> str:
+    available = []
+    baseline_shap = baseline_arg = None
+    for stage in EXPLAIN_STAGES:
+        shap_data = try_load(RESULTS_DIR / "explain_shap" / f"{model}_{stage}_examples.json")
+        arg_data = try_load(RESULTS_DIR / "explain_argumentation" / f"{model}_{stage}_examples.json")
+        if shap_data is not None and arg_data is not None:
+            available.append(stage)
+        if stage == "baseline":
+            baseline_shap, baseline_arg = shap_data, arg_data
+
+    if not available:
         return "Not run."
-    n = len(shap_data["examples"])
-    n_justified = [len(e["justified_arguments"]) for e in argumentation_data["examples"]]
+
+    detail = ""
+    if baseline_shap is not None and baseline_arg is not None:
+        n = len(baseline_shap["examples"])
+        n_justified = [len(e["justified_arguments"]) for e in baseline_arg["examples"]]
+        detail = (
+            f" {n} baseline example predictions explained both ways: SHAP gives continuous "
+            f"per-feature attributions; the Dung grounded-semantics module gives a binary "
+            f"justified/defeated split (avg {sum(n_justified) / len(n_justified):.1f} justified "
+            f"arguments per example)."
+        )
+
     return (
-        f"{n} example predictions explained both ways: SHAP gives continuous per-feature "
-        f"attributions; the Dung grounded-semantics module gives a binary justified/defeated "
-        f"split (avg {sum(n_justified) / len(n_justified):.1f} justified arguments per example)."
+        f"Explanations available for {len(available)}/{len(EXPLAIN_STAGES)} fairness stages "
+        f"({', '.join(available)}).{detail} Known limitation: the argumentation module's "
+        f"justified-argument claim is not guaranteed to match the model's actual predicted "
+        f"label -- grounded semantics resolves the strongest pairwise conflict, not the additive "
+        f"sum the underlying classifier actually thresholds on (a concrete divergence was found "
+        f"and verified under the pre-processing stage)."
     )
 
 
 def summarize_robustness(data) -> str:
     if data is None:
         return "Not run."
+    attack = data.get("attack", "adversarial attack")
     eps = data["epsilons"][-1]
-    b_clean = data["baseline"]["clean"]["overall_accuracy"]
-    b_adv = data["baseline"]["under_attack"][-1]["overall_accuracy"]
-    m_clean = data["mitigated"]["clean"]["overall_accuracy"]
-    m_adv = data["mitigated"]["under_attack"][-1]["overall_accuracy"]
-    b_eq_clean = data["baseline"]["clean"]["equalized_odds_difference"]
-    b_eq_adv = data["baseline"]["under_attack"][-1]["equalized_odds_difference"]
-    return (
-        f"At FGSM epsilon={eps}: baseline accuracy {b_clean:.3f} -> {b_adv:.3f} "
-        f"(equalized-odds diff {b_eq_clean:.3f} -> {b_eq_adv:.3f}); "
-        f"mitigated accuracy {m_clean:.3f} -> {m_adv:.3f}."
-    )
+
+    lines = []
+    for stage in EXPLAIN_STAGES:
+        if stage not in data:
+            continue
+        clean_acc = data[stage]["clean"]["overall_accuracy"]
+        adv_acc = data[stage]["under_attack"][-1]["overall_accuracy"]
+        clean_eq = data[stage]["clean"]["equalized_odds_difference"]
+        adv_eq = data[stage]["under_attack"][-1]["equalized_odds_difference"]
+        lines.append(
+            f"{stage}: accuracy {clean_acc:.3f} -> {adv_acc:.3f}, "
+            f"equalized-odds {clean_eq:.3f} -> {adv_eq:.3f}"
+        )
+    summary = f"Under {attack} at epsilon={eps}: " + "; ".join(lines) + "."
+
+    if "postprocessing" in data and "baseline" in data:
+        post_adv_eq = data["postprocessing"]["under_attack"][-1]["equalized_odds_difference"]
+        base_adv_eq = data["baseline"]["under_attack"][-1]["equalized_odds_difference"]
+        if post_adv_eq > base_adv_eq:
+            summary += (
+                f" Notably, post-processing's equalized-odds gap under attack ({post_adv_eq:.3f}) "
+                f"exceeds the unmitigated baseline's own under-attack gap ({base_adv_eq:.3f}) -- a "
+                f"fairness gain measured on clean data that does not survive adversarial "
+                f"perturbation."
+            )
+    return summary
 
 
-def summarize_privacy(data) -> str:
+def summarize_privacy(data, model: str) -> str:
     if data is None:
         return "Not run."
+    model_label = "DP RandomForest" if model == "rf" else "DP LogisticRegression"
     lines = [f"epsilon={r['epsilon']}: accuracy={r['overall_accuracy']:.3f}, "
              f"equalized-odds diff={r['equalized_odds_difference']:.3f}" for r in data["runs"]]
-    return "DP LogisticRegression across privacy budgets -- " + "; ".join(lines) + "."
+    return f"{model_label} across privacy budgets -- " + "; ".join(lines) + "."
 
 
 def build_altai_summary(model: str) -> dict:
     fairness_data = try_load(RESULTS_DIR / "fairness" / f"{model}.json")
-    shap_data = try_load(RESULTS_DIR / "explain_shap" / f"{model}_examples.json")
-    arg_data = try_load(RESULTS_DIR / "explain_argumentation" / f"{model}_examples.json")
     robustness_data = try_load(RESULTS_DIR / "robustness" / f"{model}.json")
     privacy_data = try_load(RESULTS_DIR / "privacy" / f"{model}.json")
 
@@ -93,11 +134,11 @@ def build_altai_summary(model: str) -> dict:
             },
             "3_privacy_and_data_governance": {
                 "pipeline_stage": "07_privacy_dp.py",
-                "finding": summarize_privacy(privacy_data),
+                "finding": summarize_privacy(privacy_data, model),
             },
             "4_transparency": {
                 "pipeline_stage": "04_explain_shap.py, 05_explain_argumentation.py",
-                "finding": summarize_explainability(shap_data, arg_data),
+                "finding": summarize_explainability(model),
             },
             "5_diversity_non_discrimination_and_fairness": {
                 "pipeline_stage": "03_fairness.py",
@@ -115,13 +156,17 @@ def build_altai_summary(model: str) -> dict:
         "limitations": [
             "Counterfactual fairness uses a nearest-neighbor matched-pair proxy, not a "
             "causal model (out of scope for the project timeframe).",
-            "Three mitigation methods (one per AEQUITAS Fair-by-Design category: "
-            "pre/in/post-processing) are compared in 03_fairness.py, but only the "
-            "in-processing model is carried forward into the robustness and privacy "
-            "stages -- extending those to all three was scoped out given the timeframe.",
-            "Robustness evaluation of the fairness-mitigated model uses a linear substitute "
-            "for gradient computation (ExponentiatedGradient has no single differentiable "
-            "decision function); degradation is still measured on the real mitigated model.",
+            "Explainability (04/05) and robustness (06) are evaluated against all 4 fairness "
+            "stages (baseline plus the 3 mitigations); privacy (07) trains its own "
+            "differentially private models independently and is not evaluated on top of the "
+            "fairness-mitigated models -- combining DP training with a fairness mitigation "
+            "was scoped out given the timeframe.",
+            "In-processing's substitute/transfer setup (explainability and robustness) uses "
+            "ExponentiatedGradient's highest-weighted mixture component, an approximation of "
+            "the real mixture; post-processing's substitute is the exact baseline model itself "
+            "(ThresholdOptimizer with prefit=True never retrains it), so that one is not an "
+            "approximation. Degradation/attributions are still evaluated against the real "
+            "stage model's own predictions in both cases.",
             "Only the African-American / Caucasian subgroup split is evaluated; other race "
             "categories in the raw COMPAS data were excluded to match the standard binary "
             "comparison used across the fairness literature on this dataset.",

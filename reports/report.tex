@@ -1,0 +1,996 @@
+\documentclass[11pt]{article}
+
+\frenchspacing
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.8em plus 0.2em minus 0.2em}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage[numbers]{natbib}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{subcaption}
+\usetikzlibrary{positioning, arrows.meta, fit, backgrounds}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=fullflexible,
+  frame=single,
+  backgroundcolor=\color{gray!5},
+}
+
+\title{\textbf{Trustworthy Risk Classification: A Cross-Pillar Ethical\\
+Evaluation of a COMPAS-Based Recidivism Classifier}\\[0.3cm]
+\large Ethics in Artificial Intelligence}
+
+\author{
+Alessandro Capialbi \\
+University of Bologna \\
+% TODO(Alessandro): confirm exact programme name/wording before submitting.
+Master in Artificial Intelligence \\
+\texttt{alessandro.capialbi@studio.unibo.it} \\
+Matricola: 0001191564
+}
+
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This project evaluates a recidivism-risk classifier trained on the ProPublica
+COMPAS dataset across four pillars of trustworthy AI (fairness,
+explainability, robustness, and privacy), with an explicit focus on how an
+intervention on one pillar affects the others, rather than treating them as
+independent constraints. A baseline logistic-regression and random-forest
+classifier are audited using AEQUITAS-style group-fairness metrics
+(statistical parity, equalized odds, predictive parity, and a
+counterfactual-fairness proxy) and compared against three Fair-by-Design
+mitigations, one from each processing stage: a pre-processing Disparate
+Impact Remover, Fairlearn's ExponentiatedGradient in-processing reduction,
+and Fairlearn's ThresholdOptimizer post-processing calibration. Model
+decisions are explained both through SHAP feature attributions and through a
+custom explanation module built on Dung's abstract argumentation framework,
+letting the two explanation styles be directly compared example-by-example
+and across every fairness-mitigation stage. Adversarial robustness is
+measured under FGSM (logistic regression) and HopSkipJump (random forest)
+perturbations, for the baseline and all three mitigations, and
+differentially private training is evaluated for its utility and
+subgroup-fairness cost. The results show that fairness mitigations are not
+fungible: they differ substantially in their accuracy cost, their effect on
+individual/counterfactual fairness versus group fairness, and,
+critically, in whether they help or hurt adversarial robustness, with the direction
+of that last effect flipping between the two model types. A further finding
+is that a fairness gain measured on clean data is not guaranteed to survive
+adversarial perturbation: for the random forest, post-processing's
+equalized-odds gap is the best of all four stages when clean, yet becomes
+the \emph{worst} (worse than the unmitigated baseline) under the
+strongest attack tested, showing that a fairness audit run only on clean
+data can be misleadingly optimistic.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Machine-learning systems used to inform decisions with direct consequences
+on people's lives (bail, parole, credit, hiring) are increasingly
+scrutinized not on a single axis of trustworthiness, but on several at once.
+A model can be statistically fair yet inscrutable; explainable yet fragile
+under adversarial perturbation; robust yet leak information about the
+individuals in its training set. Treating fairness, explainability,
+robustness, and privacy as four independent checkboxes misses exactly the
+interactions that matter in practice: does a fairness intervention change
+\emph{why} the model believes what it believes? Does it make the model more
+or less brittle to small input perturbations? Does protecting privacy fall
+disproportionately on already-disadvantaged subgroups?
+
+This project investigates these questions on a concrete, well-studied case
+study: the COMPAS recidivism-risk dataset made public by ProPublica's 2016
+investigation \citep{propublica2016}. Two classifiers are trained on the
+same data (logistic regression and random forest) and evaluated across
+all four pillars, with particular attention to the cross-pillar
+interactions rather than each pillar in isolation.
+
+The report is organized as follows. Section~\ref{sec:technologies} lists the
+tools used. Section~\ref{sec:pipeline} describes the dataset and the
+project's pipeline. Sections~\ref{sec:fairness}--\ref{sec:privacy} present,
+for each pillar, the relevant theoretical background followed by its
+concrete implementation in this project. Section~\ref{sec:results} reports
+and discusses the experimental results. Section~\ref{sec:reproducibility}
+gives reproduction instructions.
+
+\section{Employed Technologies}
+\label{sec:technologies}
+
+\begin{itemize}
+  \item \textbf{Python 3.8}, \textbf{pandas} and \textbf{scikit-learn}: data
+  preparation, the baseline logistic-regression and random-forest
+  classifiers, and standard classification metrics.
+  \item \textbf{Fairlearn}: group-fairness metrics (demographic parity,
+  equalized odds, and the \texttt{MetricFrame} per-group breakdown) and two
+  of the three Fair-by-Design mitigations used
+  (\texttt{ExponentiatedGradient}, \texttt{ThresholdOptimizer}).
+  \item \textbf{SHAP} \citep{lundberg2017shap}: exact feature-attribution
+  explanations, via \texttt{LinearExplainer} for logistic regression and
+  \texttt{TreeExplainer} \citep{lundberg2018treeshap} for the random forest.
+  \item A \textbf{custom argumentation module}, implementing Dung's (1995)
+  abstract argumentation framework \citep{dung1995} from scratch (no
+  suitable maintained library existed for the strength-weighted defeat rule
+  this project needed).
+  \item \textbf{Adversarial Robustness Toolbox (ART)}
+  \citep{art2018}: FGSM and HopSkipJump evasion attacks.
+  \item \textbf{diffprivlib} \citep{diffprivlib2019}: differentially private
+  logistic regression and random forest training.
+  \item \textbf{Jupyter}: exploratory data analysis of the raw COMPAS data
+  and of ProPublica's own published methodology.
+\end{itemize}
+
+\section{Dataset and Pipeline}
+\label{sec:pipeline}
+
+\subsection{The COMPAS Dataset}
+
+The dataset is ProPublica's COMPAS recidivism dataset. Following
+ProPublica's own published filtering criteria \citep{propublica2016}
+exactly (\texttt{days\_b\_screening\_arrest} $\in [-30, 30]$,
+\texttt{is\_recid} $\neq -1$, \texttt{c\_charge\_degree} $\neq$
+\texttt{"O"}, \texttt{score\_text} $\neq$ \texttt{"N/A"}), the raw data is
+reduced from its original size to 6{,}172 rows, reproducing ProPublica's
+published row count exactly. The analysis is then restricted to defendants
+recorded as Caucasian or African-American (the two groups ProPublica's own
+analysis focuses on), giving a final working set of 5{,}278 rows. Race is
+encoded as a binary protected attribute (\texttt{race\_binary}: 1 =
+African-American, 0 = Caucasian) that is held out and \emph{never} passed to
+any classifier; it is used only downstream, to compute fairness metrics.
+
+The label is \texttt{two\_year\_recid}: whether the defendant was
+rearrested within two years. Numeric features are age, prior-conviction
+count, and juvenile felony/misdemeanor/other counts; categorical features
+(one-hot encoded) are sex, age category, and charge degree. The data is
+split 70/30 into train/test, stratified jointly on the label and on race, so
+that both splits preserve the same label and race proportions.
+
+\subsection{Project Pipeline}
+
+The project is organized as a sequence of numbered, independently runnable
+stages:
+
+\begin{lstlisting}
+01_data_prep.py           Download, filter, encode, split
+02_train_baseline.py      Unconstrained baseline (logreg | rf)
+03_fairness.py            Baseline + 3 Fair-by-Design mitigations
+04_explain_shap.py        SHAP attributions, per fairness stage
+05_explain_argumentation.py  Dung-framework explanations, per fairness stage
+06_robustness.py          FGSM / HopSkipJump adversarial evaluation
+07_privacy_dp.py          Differentially private training, utility scan
+08_audit.py               ALTAI-style structured self-assessment
+09_visualize_results.py   Combined HTML report, every pillar x every model
+\end{lstlisting}
+
+Each stage reads the previous stage's saved model(s)/results and writes its
+own outputs to \texttt{results/}, keyed by model type and, from stage 4
+onward, by fairness stage (baseline or one of the three mitigations); this
+lets any downstream stage be re-run against any upstream model without
+re-running the whole pipeline. Figure~\ref{fig:architecture} shows the
+resulting data flow: privacy (07) branches directly off the processed
+splits rather than off stage 3's mitigated models, since its DP models are
+trained independently (see Section~\ref{sec:privacy}); every other
+downstream stage consumes whichever of the 4 fairness-stage models
+(baseline plus the 3 mitigations) it is pointed at via \texttt{--stage}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  script/.style={draw, rounded corners, fill=blue!8, minimum width=3.4cm, minimum height=0.9cm, align=center},
+  data/.style={draw, fill=gray!8, minimum width=3.2cm, minimum height=0.7cm, align=center},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  node distance=0.55cm and 1.0cm
+]
+
+\node[data] (raw) {ProPublica COMPAS\\raw csv};
+\node[script, below=of raw] (s01) {\texttt{01\_data\_prep.py}};
+\node[data, below=of s01] (splits) {\texttt{data/processed/}\\train / test splits};
+\node[script, below=of splits] (s02) {\texttt{02\_train\_baseline.py}};
+\node[data, below=of s02] (baseline) {baseline model\\(logreg or rf)};
+\node[script, below=of baseline] (s03) {\texttt{03\_fairness.py}};
+\node[data, below=of s03] (stages) {4 fairness-stage models:\\baseline, pre-, in-, post-processing};
+
+\node[script, below left=0.9cm and -0.3cm of stages] (s0405) {\texttt{04\_explain\_shap.py}\\\texttt{05\_explain\_argumentation.py}};
+\node[script, below=0.9cm of stages] (s06) {\texttt{06\_robustness.py}};
+\node[script, below right=0.9cm and -0.3cm of stages] (s07) {\texttt{07\_privacy\_dp.py}};
+
+\node[data, below=0.55cm of s0405] (rexplain) {\texttt{results/explain\_*/}};
+\node[data, below=0.55cm of s06] (rrobust) {\texttt{results/robustness/}};
+\node[data, below=0.55cm of s07] (rprivacy) {\texttt{results/privacy/}};
+
+\node[script, below=1.3cm of rrobust] (s08) {\texttt{08\_audit.py}};
+\node[data, below=of s08] (raudit) {\texttt{results/audit/}\\ALTAI summary};
+\node[script, below=of raudit] (s09) {\texttt{09\_visualize\_results.py}};
+\node[data, below=of s09, fill=green!10] (html) {\texttt{results/figures/}\\\texttt{summary.html}};
+
+\draw[arr] (raw) -- (s01);
+\draw[arr] (s01) -- (splits);
+\draw[arr] (splits) -- (s02);
+\draw[arr] (s02) -- (baseline);
+\draw[arr] (baseline) -- (s03);
+\draw[arr] (s03) -- (stages);
+
+\draw[arr] (stages) -- (s0405);
+\draw[arr] (stages) -- (s06);
+\draw[arr] (splits.east) -- ++(3.6cm,0) |- (s07.north);
+
+\draw[arr] (s0405) -- (rexplain);
+\draw[arr] (s06) -- (rrobust);
+\draw[arr] (s07) -- (rprivacy);
+
+\node[script, fit=(rexplain)(rrobust)(rprivacy), draw=none, fill=none] (fairnessres) {};
+\draw[arr] (rexplain.south) |- (s08.west);
+\draw[arr] (rrobust) -- (s08);
+\draw[arr] (rprivacy.south) |- (s08.east);
+\draw[arr] (s08) -- (raudit);
+\draw[arr] (raudit) -- (s09);
+\draw[arr] (s09) -- (html);
+
+\end{tikzpicture}
+\caption{Pipeline architecture: each box is an independently re-runnable
+script (blue) or its persisted output (gray). Stage 7 (privacy) reads the
+processed splits directly, not stage 3's mitigated models: the one
+branch in the pipeline that does not flow through the fairness stage.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Fairness}
+\label{sec:fairness}
+
+\subsection{Theoretical Background}
+
+The fairness pillar follows the AEQUITAS methodology
+\citep{calegari2023aequitas} for auditing group fairness, computing four
+metrics on the test set, per protected group (Caucasian vs.
+African-American):
+
+\begin{itemize}
+  \item \textbf{Statistical (demographic) parity difference}: the
+  difference in positive-prediction rate between groups. Ignores whether
+  the prediction is correct: purely a rate-matching criterion.
+  \item \textbf{Equalized odds difference} \citep{hardt2016equality}: the
+  largest gap, across true-positive rate and false-positive rate, between
+  groups. This is the metric most directly tied to ProPublica's original
+  finding: COMPAS's false-positive rate was substantially higher for
+  African-American defendants.
+  \item \textbf{Predictive parity difference}: the difference in precision
+  (positive predictive value) between groups.
+  \item \textbf{Counterfactual matched-pair gap}: a practical proxy for
+  counterfactual fairness \citep{kusner2017counterfactual}. For each
+  individual, their nearest neighbor (on non-protected features) in the
+  \emph{other} racial group is found, and the fraction of matched pairs that
+  receive a \emph{different} hard decision is reported. This is a proxy,
+  not true counterfactual fairness; the latter requires a structural
+  causal model of how race influences the other observed features, which is
+  out of scope here.
+\end{itemize}
+
+A key theoretical constraint, proven by \citet{kleinberg2016impossibility}
+and \citet{chouldechova2017fair}, is that equalized odds and predictive
+parity cannot both hold whenever the base (true recidivism) rate differs
+between groups, as it does in this dataset. No mitigation strategy can
+therefore satisfy every fairness criterion simultaneously; a choice of which
+criterion to prioritize is unavoidable. This project targets equalized odds
+specifically, since it is the criterion tied to ProPublica's original
+disparate-false-positive-rate finding.
+
+\subsection{Fair-by-Design Mitigations: Implementation}
+
+One mitigation from each of AEQUITAS's three intervention categories is
+implemented and compared, all targeting the equalized-odds gap.
+
+\paragraph{Pre-processing: Disparate Impact Remover (DIR).} Following
+\citet{feldman2015certifying}, each numeric feature is repaired by mapping
+every individual's percentile rank \emph{within their own protected group}
+to the value at the same percentile in the \emph{pooled} (both-group)
+distribution. At full repair, every group's post-repair marginal
+distribution for that feature becomes (approximately) identical, while each
+individual's rank relative to others in their own group is preserved. The
+transform is fit on the training split only, then applied to both splits.
+Ties are handled with the average-rank convention (Algorithm~\ref{alg:dir}
+in the Appendix); a one-sided ranking convention was tried first and
+produced systematically different repaired values for identical raw values
+depending on group-specific tie-block sizes, which was caught by verifying
+that post-repair group means actually converged. Figure~\ref{fig:dir-repair}
+shows the effect directly: DIR is fit purely on the feature distributions,
+so the repair itself does not depend on which downstream classifier is
+trained afterward.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{dir_repair_priors_count_logreg.png}
+\caption{\texttt{priors\_count} distribution by race, before and after DIR
+repair (dashed lines are group means). The two groups' distributions
+converge onto the pooled distribution while each individual's within-group
+rank is preserved.}
+\label{fig:dir-repair}
+\end{figure}
+
+\paragraph{In-processing: ExponentiatedGradient.} Following
+\citet{agarwal2018reductions}, this reduces fair classification under an
+equalized-odds constraint to a sequence of cost-sensitive classification
+problems, solved via a two-player zero-sum game between a
+classification-error player and a fairness-constraint player. The
+constraint player's mixed strategy is updated multiplicatively
+(``exponentiated gradient''), and the final classifier is a randomized
+mixture of several base classifiers fit along the way.
+
+\paragraph{Post-processing: ThresholdOptimizer.} Following
+\citet{hardt2016equality}, this calibrates a separate decision threshold
+per protected group on top of an already-fitted model (here, the baseline),
+without retraining it. It is applied with \texttt{prefit=True}: the
+underlying probability estimates are exactly the baseline's, only the
+group-specific cutoffs differ.
+
+\section{Explainability}
+\label{sec:explainability}
+
+\subsection{Theoretical Background}
+
+Two complementary explanation styles are compared for the same predictions.
+
+\paragraph{SHAP.} Based on Shapley values from cooperative game theory,
+SHAP \citep{lundberg2017shap} attributes a prediction to each feature as an
+additive contribution relative to a baseline (expected) value. For
+logistic regression, \texttt{LinearExplainer} computes this exactly in
+closed form ($\text{coefficient} \times (\text{value} - \text{mean})$); for
+the random forest, \texttt{TreeExplainer} \citep{lundberg2018treeshap}
+computes it exactly via a polynomial-time algorithm over the tree
+structure, rather than an approximation. A subtlety this project verified
+directly: contributions are additive in \emph{logit} space, not probability
+space, because the sigmoid linking the two is nonlinear: a bar's raw
+value is not directly interpretable as a probability contribution.
+
+\paragraph{Dung's abstract argumentation framework.} \citet{dung1995}
+defines an argumentation framework as a set of arguments plus a binary
+attack relation, with several possible semantics for deciding which
+arguments are ``justified''. This project uses the \emph{grounded}
+semantics: the unique least fixed point obtained by repeatedly accepting
+every argument with no surviving attacker and discarding whatever it
+attacks (Algorithm~\ref{alg:grounded} in the Appendix). Grounded semantics
+is chosen because, unlike preferred or stable semantics, it always exists
+and is unique, required for a deterministic, always-defined explanation.
+
+\subsection{Implementation}
+
+Each SHAP-attributed feature becomes one argument, with claim
+\texttt{HIGH\_RISK} or \texttt{LOW\_RISK} depending on the sign of its SHAP
+value, and strength equal to $|\text{SHAP value}|$. The attack relation is a
+custom, strength-ordered defeat rule designed specifically for this
+project: an argument attacks every strictly weaker argument for the
+opposite claim. A plain symmetric-rebuttal relation was considered and
+rejected, since it tends to produce an empty grounded extension whenever
+every argument is attacked by some other argument, an uninformative
+result. The strength-ordered rule instead produces a clear ``strongest
+argument wins for its claim'' behavior, letting individual predictions be
+explained as a small, resolved argument rather than a long list of
+weighted contributions.
+
+Because the argumentation module is built directly on top of the SHAP
+attributions (rather than re-deriving feature contributions by hand), it is
+model-agnostic by construction and can be re-run against any of the four
+fairness stages (baseline and the three mitigations from
+Section~\ref{sec:fairness}) without any stage-specific code. For the two
+Fairlearn mitigations, which are not single raw estimators SHAP's exact
+explainers accept, a substitute/transfer-explanation setup is used:
+in-processing is explained via the highest-weighted component of
+ExponentiatedGradient's mixture (an approximation of the mixture, not the
+mixture itself); post-processing's underlying probability estimator
+\emph{is} the baseline by construction (\texttt{ThresholdOptimizer} with
+\texttt{prefit=True} never retrains anything), so its SHAP attributions are
+identical to the baseline's; only the final label, which depends on the
+per-group threshold, differs, and is read from the real post-processed
+model rather than re-derived.
+
+\section{Robustness}
+\label{sec:robustness}
+
+\subsection{Theoretical Background}
+
+Adversarial robustness measures how much a model's accuracy (and, in this
+project, its fairness metrics) degrade under small, deliberately chosen
+input perturbations, rather than under natural noise. An \emph{evasion
+attack} searches for a perturbation $\delta$, bounded by some norm (here,
+$L_\infty$, i.e.\ a per-feature perturbation budget $\varepsilon$), that
+changes the model's prediction while staying within that budget. The attack
+strategy available depends entirely on what the attacker can access.
+
+\paragraph{FGSM.} The Fast Gradient Sign Method perturbs each input once,
+along the sign of the gradient of the model's loss with respect to the
+input, scaled by $\varepsilon$: $\delta = \varepsilon \cdot
+\text{sign}(\nabla_x \mathcal{L}(x, y))$. It is a \emph{white-box} attack
+(it requires access to the model's gradient) and is exact (not an
+approximation) for a differentiable model such as logistic regression.
+
+\paragraph{HopSkipJump.} A random forest's decision boundary is
+piecewise-constant, so it has no useful gradient to attack. HopSkipJump is
+a \emph{black-box}, decision-based attack: it only needs to query the
+model's hard output (not even a probability), and iteratively walks along
+the model's decision boundary using binary search and a Monte-Carlo
+gradient-direction estimate obtained by querying nearby points. Unlike
+FGSM, it searches for the \emph{minimum} perturbation that flips a given
+prediction, rather than using a fixed budget directly.
+
+\subsection{Implementation}
+
+For logistic regression, FGSM is run once per epsilon in
+$\{0.01, 0.05, 0.1, 0.2\}$, on the full test set. For the random forest,
+HopSkipJump is run \emph{once} (an unclipped search for each sample's
+minimum adversarial perturbation), and the resulting perturbation vectors
+are then clipped to each of $\{0.5, 1.0, 2.0, 5.0\}$, avoiding four
+separate expensive attack passes. These two epsilon ranges are not
+directly comparable to one another: an unclipped attack at logistic
+regression's scale ($\leq 0.2$) produced no measurable effect on the random
+forest at all, since its features are on raw, unnormalized scales (age in
+18--96, prior-conviction count in 0--38) and crossing an actual
+split threshold needs a real jump, unlike a smooth linear boundary where an
+infinitesimal push can flip a borderline case; confirmed directly by
+checking that an unclipped attack does flip the large majority of
+predictions once the perturbation is allowed to grow to that scale. Both
+model's HopSkipJump runs use the entire test set (no subsampling), after
+timing a smaller pilot run and finding the cost still acceptable.
+
+Each of the three fairness mitigations is attacked using the same
+substitute/transfer-attack logic already used for explainability
+(Section~\ref{sec:explainability}): pre-processing is a genuine, separately
+fitted model, attacked directly in its own (DIR-repaired) feature space;
+in-processing is attacked via ExponentiatedGradient's highest-weighted
+mixture component; post-processing's attack target \emph{is} the baseline
+model (since ThresholdOptimizer with \texttt{prefit=True} never retrains
+the underlying probability estimator), and since the attack target and
+input are then identical to the baseline stage's, the same attack pass is
+reused rather than recomputed. In every case, degradation is measured on
+the real stage model's predictions, never the substitute's.
+
+\section{Privacy}
+\label{sec:privacy}
+
+\subsection{Theoretical Background}
+
+Differential privacy (DP) gives a formal guarantee that a trained model's
+output distribution changes only by a bounded amount whether or not any
+single individual's record was included in the training data, parameterized
+by a privacy budget $\varepsilon$: smaller $\varepsilon$ means a stronger
+guarantee (the model is less sensitive to any one individual, requiring
+more noise during training) and larger $\varepsilon$ means a weaker
+guarantee (less noise, closer to non-private training). This necessarily
+trades off against utility, and the trade-off is not guaranteed to be
+uniform across subgroups: prior work has raised the concern that DP noise
+can disproportionately hurt underrepresented groups, since the same
+absolute noise is a larger relative disturbance when there is less data (or
+signal) to average it out over.
+
+\subsection{Implementation}
+
+\texttt{diffprivlib} is used, since it targets scikit-learn-style
+classifiers directly, rather than requiring a neural network as, e.g.,
+PyTorch-based DP-SGD libraries would. The two models use different DP
+mechanisms with different sensitivity-bounding inputs, since their training
+procedures are fundamentally different:
+
+\begin{itemize}
+  \item \textbf{Logistic regression}: \emph{objective perturbation}:
+  noise is added to the training objective itself before optimizing, which
+  requires a bound on each row's $L_2$ norm to calibrate that noise. This
+  bound is computed explicitly from the actual training data (the maximum
+  row norm), rather than left for \texttt{diffprivlib} to estimate, to
+  avoid leaking extra information about the data through the bound itself.
+  \item \textbf{Random forest}: a differentially private tree-building
+  procedure, where each split decision is noised, requiring a per-feature
+  $(\min, \max)$ bound to calibrate that noise. \texttt{diffprivlib}'s DP
+  forest also fixes a shallow \texttt{max\_depth}~=~5 (versus the
+  non-private baseline's unconstrained depth), since deeper trees would
+  need proportionally more noise per split to remain private under a fixed
+  budget.
+\end{itemize}
+
+Both models are evaluated at $\varepsilon \in \{0.1, 0.5, 1.0, 5.0, 10.0\}$,
+with a fixed random seed (\texttt{diffprivlib}'s models otherwise sample
+their noise randomly on every run, which would make results
+non-reproducible).
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Fairness}
+
+Table~\ref{tab:fairness-logreg} and Table~\ref{tab:fairness-rf} report all
+four fairness metrics, plus test accuracy, for the baseline and each
+mitigation, for both models.
+
+\begin{table}[htbp]
+\centering
+\caption{Fairness metrics, logistic regression.}
+\label{tab:fairness-logreg}
+\begin{tabular}{lccccc}
+\toprule
+Stage & Accuracy & Stat. parity & Eq. odds & Pred. parity & CF gap \\
+\midrule
+Baseline        & 0.676 & 0.257 & 0.305 & 0.117 & 0.031 \\
+Pre-processing (DIR)      & 0.662 & 0.079 & 0.085 & 0.157 & 0.042 \\
+In-processing (ExpGrad)   & 0.566 & 0.079 & 0.098 & 0.165 & 0.130 \\
+Post-processing (ThreshOpt) & 0.635 & 0.033 & 0.019 & 0.148 & 0.263 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Fairness metrics, random forest.}
+\label{tab:fairness-rf}
+\begin{tabular}{lccccc}
+\toprule
+Stage & Accuracy & Stat. parity & Eq. odds & Pred. parity & CF gap \\
+\midrule
+Baseline        & 0.693 & 0.267 & 0.308 & 0.096 & 0.040 \\
+Pre-processing (DIR)      & 0.681 & 0.096 & 0.097 & 0.146 & 0.048 \\
+In-processing (ExpGrad)   & 0.646 & 0.164 & 0.174 & 0.124 & 0.156 \\
+Post-processing (ThreshOpt) & 0.653 & 0.056 & 0.044 & 0.147 & 0.247 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings stand out. First, every mitigation reduces the equalized-odds
+gap substantially (roughly 70--90\%), at a modest accuracy cost for
+pre-/post-processing ($\sim$1--4 points) and a larger cost for in-processing
+(11 points for logreg). Second, predictive parity difference does not
+improve alongside equalized odds: for logistic regression it is
+\emph{worse} after every mitigation than at baseline (0.117 $\to$ 0.148--0.165),
+a direct, measured instance of the
+Kleinberg/Chouldechova impossibility result: the base recidivism rate
+differs by race in this data, so equalized odds and predictive parity
+cannot both improve together. Third, and most striking, is the divergence
+between group fairness and the counterfactual matched-pair gap:
+post-processing is the \emph{best} method on every group-fairness metric,
+yet by far the \emph{worst} on the counterfactual gap (0.263 for logreg,
+roughly 6--8$\times$ every other stage). This is an empirical instance of
+the tension between group and individual fairness: calibrating group-level
+thresholds can make two otherwise near-identical individuals (one from each
+racial group) receive different decisions more often, even as the
+group-level rates converge. Figure~\ref{fig:fairness-metrics} plots all
+four metrics for both models side by side.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{fairness_metrics_logreg.png}
+\caption{Logistic regression}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{fairness_metrics_rf.png}
+\caption{Random forest}
+\end{subfigure}
+\caption{Fairness metrics (Table~\ref{tab:fairness-logreg} and
+Table~\ref{tab:fairness-rf}) plotted by stage. Predictive parity is the odd
+one out: it does not shrink alongside the other three metrics for any
+mitigation.}
+\label{fig:fairness-metrics}
+\end{figure}
+
+\subsection{Explainability}
+
+Table~\ref{tab:shap-example} follows a single test individual (logistic
+regression, African-American, age 22, no prior convictions) across all four
+fairness stages, showing the top SHAP contributions and which argument the
+grounded-semantics extension deems justified.
+
+\begin{table}[htbp]
+\centering
+\caption{One individual's explanation across all four fairness stages
+(logistic regression). Positive SHAP values push toward \texttt{HIGH\_RISK}.
+\texttt{age\_cat\_<25} abbreviates the one-hot column
+\texttt{age\_cat\_Less than 25}.}
+\label{tab:shap-example}
+\small
+\begin{tabular}{llrl}
+\toprule
+Stage & Top feature (SHAP value) & $P(\text{HIGH\_RISK})$ & Justified argument \\
+\midrule
+Baseline        & \texttt{age} (+0.577)          & 0.541 & \texttt{age} $\to$ HIGH\_RISK \\
+Pre-processing  & \texttt{priors\_count} ($-0.403$) & 0.546 & \texttt{priors\_count} $\to$ LOW\_RISK \\
+In-processing   & \texttt{age\_cat\_<25} ($-0.141$) & 0.000 & LOW\_RISK (weak margin) \\
+Post-processing & \texttt{age} (+0.577, = baseline) & 0.876 & \texttt{age} $\to$ HIGH\_RISK \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two points are worth drawing out. First, in the unmitigated baseline, the
+model's decision for this individual is dominated by \texttt{age}, not
+criminal history, \emph{despite} a clean record
+(\texttt{priors\_count}~=~0) pushing in the opposite direction. This is
+notable because age itself correlates with race in this dataset (mean age
+37.8 for Caucasian vs.\ 32.3 for African-American defendants in the
+training split), a second proxy-bias channel alongside
+\texttt{priors\_count}, through which the model can produce racial
+disparities without ever seeing race directly. After DIR repair, the two
+groups' age distributions converge (means 34.40 vs.\ 34.42), and for this
+individual the winning argument flips entirely, from \texttt{age} to
+\texttt{priors\_count}: direct evidence that DIR is not just improving
+a summary statistic, but changing \emph{which reason} the model gives for a
+concrete decision.
+
+Second, comparing the pre-processing and post-processing rows exposes a
+genuine limitation of the argumentation module: \texttt{predicted\_claim}
+(read from the real stage model's actual decision) is not guaranteed to
+agree with the grounded extension's justified argument, since the extension
+resolves the strongest pairwise conflict rather than the additive sum a
+logistic-regression model actually thresholds on. For this individual under
+pre-processing, the justified argument is \texttt{priors\_count}
+$\to$ LOW\_RISK, yet the model's actual decision is HIGH\_RISK ($P=0.546$);
+several smaller residual contributions, none individually stronger than
+\texttt{priors\_count}, still sum past the decision threshold. This
+disagreement did not appear in the (unmitigated) baseline, where the
+single strongest argument happened to also be consistent with the sign of
+the full additive sum. Figure~\ref{fig:explain-baseline} and
+Figure~\ref{fig:explain-preprocessing} show this individual's full SHAP and
+argumentation output before and after DIR (row 1 in each figure).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{explanations_comparison_logreg_baseline.png}
+\caption{SHAP vs.\ Dung-argumentation explanations, baseline (logistic
+regression). Row 1 is the individual followed in
+Table~\ref{tab:shap-example}: \texttt{age} is both the strongest SHAP bar
+and the sole justified argument.}
+\label{fig:explain-baseline}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{explanations_comparison_logreg_preprocessing.png}
+\caption{Same examples, after DIR pre-processing. In row 1,
+\texttt{priors\_count} overtakes \texttt{age} as the strongest bar and the
+justified argument flips to LOW\_RISK, even though the model's own final
+decision (HIGH\_RISK, see Table~\ref{tab:shap-example}) does not.}
+\label{fig:explain-preprocessing}
+\end{figure}
+
+\subsection{Robustness}
+
+Table~\ref{tab:robustness} reports clean accuracy/equalized-odds and the
+same metrics at the strongest epsilon tested, for every stage and both
+models.
+
+\begin{table}[htbp]
+\centering
+\caption{Robustness results: clean vs.\ strongest-epsilon accuracy and
+equalized-odds difference, per stage.}
+\label{tab:robustness}
+\small
+\begin{tabular}{llcccc}
+\toprule
+Model & Stage & Acc.\ clean & Acc.\ @ $\varepsilon_{\max}$ & Eq.odds clean & Eq.odds @ $\varepsilon_{\max}$ \\
+\midrule
+\multirow{4}{*}{logreg}
+ & Baseline        & 0.676 & 0.653 & 0.305 & 0.228 \\
+ & Pre-processing  & 0.662 & 0.626 & 0.085 & 0.035 \\
+ & In-processing   & 0.566 & 0.426 & 0.098 & 0.125 \\
+ & Post-processing & 0.635 & 0.601 & 0.019 & 0.204 \\
+\midrule
+\multirow{4}{*}{rf}
+ & Baseline        & 0.693 & 0.405 & 0.308 & 0.095 \\
+ & Pre-processing  & 0.681 & 0.448 & 0.097 & 0.043 \\
+ & In-processing   & 0.646 & 0.478 & 0.174 & 0.014 \\
+ & Post-processing & 0.653 & 0.426 & 0.044 & 0.427 \\
+\bottomrule
+\end{tabular}
+\begin{center}\small $\varepsilon_{\max} = 0.2$ for logreg (FGSM), $\varepsilon_{\max} = 5.0$ for rf (HopSkipJump); not directly comparable across models, see Section~\ref{sec:robustness}.\end{center}
+\end{table}
+
+The two models tell opposite stories. For \textbf{logistic regression}, the
+baseline is the \emph{most} robust stage (a 0.022-point accuracy drop);
+every mitigation is more fragile, and in-processing dramatically so (0.141
+-- more than $6\times$ the baseline's drop). For the \textbf{random
+forest}, the relationship inverts: the baseline is the \emph{least} robust
+stage (0.287-point drop), and all three mitigations degrade less. Whether a
+fairness mitigation costs or buys robustness is therefore not a fixed
+property of the mitigation technique: it depends on the model it is
+applied to.
+
+The equalized-odds columns reveal a second, more concerning effect: a
+fairness gain measured on clean data does not necessarily survive attack.
+Random forest's post-processing stage is the best of all four stages when
+clean (equalized-odds 0.044, versus 0.308 for the unmitigated baseline),
+but under the strongest attack tested its equalized-odds gap balloons to
+0.427, \emph{worse} than the unmitigated baseline's own under-attack gap
+(0.095). Logistic regression's post-processing shows the same qualitative
+pattern at smaller scale (0.019 clean $\to$ 0.204 under attack). In both
+cases, ThresholdOptimizer's per-group calibration is exactly the kind of
+intervention an attacker can undermine: it depends on the model's
+probability estimates landing in the right calibrated range relative to a
+fixed per-group threshold, and an adversarial perturbation that shifts
+those probabilities can push the post-processed decision across that
+threshold disproportionately for one group. This means a fairness audit
+that only tests clean data (as is common practice) can substantially
+overstate how fair a deployed, post-processing-mitigated model actually is
+in the presence of even a moderately motivated adversary.
+Figure~\ref{fig:robustness-accuracy} and Figure~\ref{fig:robustness-fairness}
+plot both curves for both models; the equalized-odds spike for random
+forest's post-processing stage is visible directly in the right-hand panel
+of Figure~\ref{fig:robustness-fairness}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{robustness_accuracy_logreg.png}
+\caption{Logistic regression}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{robustness_accuracy_rf.png}
+\caption{Random forest}
+\end{subfigure}
+\caption{Accuracy under adversarial perturbation, by stage. The two panels
+use different $\varepsilon$ scales (Section~\ref{sec:robustness}) and are
+not directly comparable point-for-point, only in overall shape.}
+\label{fig:robustness-accuracy}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{robustness_fairness_logreg.png}
+\caption{Logistic regression}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{robustness_fairness_rf.png}
+\caption{Random forest}
+\end{subfigure}
+\caption{Equalized-odds difference under adversarial perturbation, by
+stage. The right-hand panel's yellow (post-processing) line climbing above
+every other line, including the blue baseline, is the report's central
+robustness finding.}
+\label{fig:robustness-fairness}
+\end{figure}
+
+\subsection{Privacy}
+
+Table~\ref{tab:privacy} reports accuracy, equalized-odds difference, and
+per-group accuracy across the epsilon scan, for both models. For reference,
+the non-private baseline accuracy is 0.676 (logreg) and 0.693 (rf).
+
+\begin{table}[htbp]
+\centering
+\caption{Privacy-utility and per-group accuracy across privacy budgets.}
+\label{tab:privacy}
+\begin{tabular}{llcccc}
+\toprule
+Model & $\varepsilon$ & Accuracy & Eq.\ odds diff. & Acc.\ Caucasian & Acc.\ African-American \\
+\midrule
+\multirow{5}{*}{logreg}
+ & 0.1  & 0.465 & 0.028 & 0.487 & 0.451 \\
+ & 0.5  & 0.564 & 0.144 & 0.553 & 0.572 \\
+ & 1.0  & 0.590 & 0.147 & 0.578 & 0.597 \\
+ & 5.0  & 0.605 & 0.111 & 0.590 & 0.616 \\
+ & 10.0 & 0.609 & 0.127 & 0.578 & 0.630 \\
+\midrule
+\multirow{5}{*}{rf}
+ & 0.1  & 0.586 & 0.135 & 0.586 & 0.587 \\
+ & 0.5  & 0.586 & 0.122 & 0.620 & 0.565 \\
+ & 1.0  & 0.571 & 0.083 & 0.618 & 0.539 \\
+ & 5.0  & 0.588 & 0.128 & 0.620 & 0.568 \\
+ & 10.0 & 0.588 & 0.128 & 0.620 & 0.568 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three findings are worth highlighting. First, the \textbf{utility cost is
+substantial even at loose privacy budgets}: even at $\varepsilon = 10$ (a
+weak guarantee, close to no privacy protection at all), DP logistic
+regression tops out at 0.609 accuracy, still 6.7 points below the
+non-private baseline; DP random forest is essentially flat around
+0.57--0.59 across the \emph{entire} epsilon range tested, itself roughly
+10 points below its non-private baseline and barely moving across almost
+two orders of magnitude of $\varepsilon$, suggesting that for the random
+forest, the fixed \texttt{max\_depth = 5} constraint, not the DP noise
+level itself, is the dominant ceiling on achievable accuracy in this
+implementation.
+
+Second, checking directly for the documented risk that DP disproportionately
+harms the minority subgroup: this dataset does \emph{not} clearly reproduce
+that pattern. For logistic regression, the African-American group's accuracy
+is consistently equal to or \emph{higher} than the Caucasian group's at
+every epsilon tested (e.g.\ at $\varepsilon=10$: 0.630 vs.\ 0.578). For the
+random forest the gap is a little more visible (0.079 at $\varepsilon=1.0$,
+Caucasian favored) but neither large nor monotonic across epsilon. This is
+reported as a genuine (non-)finding specific to this dataset and this DP
+implementation, not as evidence that the disparate-impact concern is
+unfounded in general.
+
+Third, and requiring a skeptical read: equalized-odds difference under DP
+is \emph{lower} than the non-private baseline for both models (logreg:
+0.305 $\to$ 0.11--0.15; rf: 0.308 $\to$ 0.08--0.14). This should not be
+read as DP training improving fairness. It is far more likely an artifact
+of DP noise collapsing the model's overall discriminative power: a model
+whose predictions are closer to random guessing naturally shows smaller
+gaps in true/false-positive rate between groups, simply because it is not
+confidently right or wrong for either group. This mirrors the same
+naive-reading trap already flagged in the fairness results above: a lower
+group-fairness number is only a genuine improvement if it is not simply the
+by-product of a model that predicts worse overall.
+Figure~\ref{fig:privacy} plots both the utility curve and the per-group
+accuracy curve for both models.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{privacy_utility_logreg.png}
+\caption{Utility, logistic regression}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{privacy_utility_rf.png}
+\caption{Utility, random forest}
+\end{subfigure}
+
+\vspace{0.5em}
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{privacy_subgroup_logreg.png}
+\caption{Per-group accuracy, logistic regression}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+\includegraphics[width=\textwidth]{privacy_subgroup_rf.png}
+\caption{Per-group accuracy, random forest}
+\end{subfigure}
+\caption{Privacy-utility trade-off (top) and per-group accuracy across
+privacy budgets (bottom). The random forest's near-flat utility curve
+across almost two orders of magnitude of $\varepsilon$ is visible in the
+top-right panel.}
+\label{fig:privacy}
+\end{figure}
+
+\section{Final Remarks}
+\label{sec:final-remarks}
+
+The four pillars examined in this project do not decompose into four
+independent checklists; each intervention leaves a visible mark on at least
+one other pillar, and rarely a uniformly positive one.
+
+\textbf{Fairness mitigations are not fungible.} The three Fair-by-Design
+techniques compared all reduce the equalized-odds gap substantially, but by
+different mechanisms with different side effects: pre-processing changes
+\emph{what evidence} the model relies on (directly confirmed in
+Section~\ref{sec:explainability}, where DIR-repairing the training data
+flips which feature the model's decision hinges on for a concrete
+individual); post-processing changes nothing about the model's reasoning at
+all, only where the group-specific decision cutoff falls; in-processing
+sits in between, at the largest accuracy cost of the three. A single number
+like ``equalized-odds difference'' hides which of these very different
+interventions produced it.
+
+\textbf{Group fairness and individual fairness pull in different
+directions.} Post-processing is consistently the best method on every
+group-fairness metric, and consistently the worst on the
+counterfactual-fairness proxy (Section~\ref{sec:fairness}), by a wide
+margin. Optimizing for group-level parity does not automatically produce
+fairer treatment of similar individuals across groups; in this project's
+results, it appears to actively work against it.
+
+\textbf{Robustness interacts with fairness in a model-dependent, and
+sometimes destructive, way.} Whether mitigating fairness helps or hurts
+adversarial robustness flips sign between the two models tested
+(Section~\ref{sec:robustness}). More importantly, a fairness gain that
+looks solid on clean data is not guaranteed to survive an adversary: the
+random forest's post-processing stage goes from the best equalized-odds gap
+of all four stages, when clean, to the worst under attack, worse than not
+mitigating at all. A fairness audit run only on unperturbed data can
+therefore be actively misleading about how fair a deployed model really is.
+
+\textbf{Privacy imposes a real, non-negotiable accuracy cost}, does not
+clearly reproduce the documented disparate-subgroup-harm pattern on this
+particular dataset, and its apparent equalized-odds \emph{improvement}
+should not be taken at face value: it is more plausibly explained by DP
+noise flattening the model's overall discriminative power than by any
+genuine fairness gain.
+
+Taken together, these results argue against searching for a single
+``best'' technique across all four pillars simultaneously. The right choice
+depends on which specific failure mode (disparate false-positive rates,
+unfairness to similar individuals, adversarial fragility, privacy leakage)
+is the actual priority for a given deployment, and validating only on
+clean, unperturbed data can hide problems (adversarial fragility of a
+fairness gain; a naive fairness-metric improvement produced by noise
+rather than genuine calibration) that only surface once a pillar is
+examined jointly with another, exactly the premise this project set out
+to test.
+
+\section{Reproducibility}
+\label{sec:reproducibility}
+
+The project's code, exact package versions (\texttt{requirements.txt}), and
+full pipeline instructions are available in the project repository. In
+summary:
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cd src
+python 01_data_prep.py
+python 02_train_baseline.py --model logreg
+python 03_fairness.py --model logreg
+python 04_explain_shap.py --model logreg --stage baseline
+python 05_explain_argumentation.py --model logreg --stage baseline
+python 06_robustness.py --model logreg
+python 07_privacy_dp.py --model logreg
+python 08_audit.py --model logreg
+python 09_visualize_results.py
+\end{lstlisting}
+
+Every stage accepts a \texttt{--model} flag (\texttt{logreg} or
+\texttt{rf}); omitting it opens an interactive menu rather than silently
+defaulting to one model. Stages 4 and 5 additionally accept a
+\texttt{--stage} flag (\texttt{baseline}, \texttt{preprocessing},
+\texttt{inprocessing}, or \texttt{postprocessing}).
+
+Random seeds are fixed throughout (\texttt{RANDOM\_STATE = 42}), including
+for the two Fairlearn mitigators and diffprivlib's models, which otherwise
+sample randomly on every run.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\appendix
+
+\section{Algorithms}
+
+\begin{algorithm}[htbp]
+\caption{Disparate Impact Remover: feature repair (one numeric column)}
+\label{alg:dir}
+\SetKwData{Pooled}{pooled\_sorted}
+\SetKwData{Group}{group\_sorted}
+\KwData{Training values for feature $c$, protected attribute $\text{prot}$, values $X$ to repair}
+\KwResult{Repaired values $X'$}
+\Pooled $\gets$ \texttt{sort}(all training values of $c$)\;
+\ForEach{group $g$}{
+  $\Group_g \gets$ \texttt{sort}(training values of $c$ where $\text{prot} = g$)\;
+}
+\ForEach{group $g$}{
+  \ForEach{value $v \in X$ where $\text{prot} = g$}{
+    $n \gets |\Group_g|$\;
+    $\text{count\_less} \gets$ number of elements in $\Group_g$ strictly less than $v$\;
+    $\text{count\_leq} \gets$ number of elements in $\Group_g$ less than or equal to $v$\;
+    $\text{rank} \gets (\text{count\_less} + \text{count\_leq}) / (2n)$ \tcp*{avg.\ rank, handles ties}
+    $X'[v] \gets$ \texttt{interpolate}(\text{rank}, \Pooled) \tcp*{percentile in pooled dist.}
+  }
+}
+\Return{$X'$}\;
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+\caption{Grounded-extension computation (Dung's abstract argumentation framework)}
+\label{alg:grounded}
+\KwData{Arguments $\mathcal{A}$, attack relation $\mathcal{R} \subseteq \mathcal{A} \times \mathcal{A}$}
+\KwResult{Justified (accepted) arguments $\mathcal{J}$}
+$\mathcal{J} \gets \emptyset$\;
+\Repeat{$\text{Unattacked} = \emptyset$}{
+  $\text{Attacked} \gets \{ b \mid (a, b) \in \mathcal{R} \}$\;
+  $\text{Unattacked} \gets \mathcal{A} \setminus \text{Attacked}$\;
+  $\mathcal{J} \gets \mathcal{J} \cup \text{Unattacked}$ \tcp*{no-op once Unattacked is empty}
+  $\text{Defeated} \gets \text{Unattacked} \cup \{ b \mid (a, b) \in \mathcal{R}, a \in \text{Unattacked} \}$\;
+  $\mathcal{A} \gets \mathcal{A} \setminus \text{Defeated}$\;
+  $\mathcal{R} \gets \{ (a, b) \in \mathcal{R} \mid a \in \mathcal{A}, b \in \mathcal{A} \}$\;
+}
+\Return{$\mathcal{J}$}\;
+\end{algorithm}
+
+\end{document}
